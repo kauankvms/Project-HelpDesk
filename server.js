@@ -16,6 +16,10 @@ const {
   validarTransicao,
   ehEstadoFinal,
 } = require("./lib/transicoes");
+const {
+  registrarAuditoria,
+  registrarAuditoriaSemBloquear,
+} = require("./lib/auditoria");
 const bcrypt = require("bcryptjs");
 const session = require("express-session");
 // Store que guarda as sessões na tabela "session" do PostgreSQL (migration sessoes_no_banco)
@@ -256,6 +260,17 @@ app.post("/login", async (req, res) => {
     });
 
     if (!usuarioEncontrado || !usuarioEncontrado.ativo) {
+      await registrarAuditoriaSemBloquear({
+        req,
+        usuarioId: usuarioEncontrado?.id ?? null,
+        acao: "auth.login_falhou",
+        entidade: "usuario",
+        entidadeId: usuarioEncontrado?.id ?? null,
+        depois: {
+          email: emailFormatado,
+          motivo: usuarioEncontrado ? "usuario_inativo" : "email_inexistente",
+        },
+      });
       return res.redirect("/?erro=Usuário ou senha inválidos.");
     }
 
@@ -263,6 +278,14 @@ app.post("/login", async (req, res) => {
     const senhaValida = await bcrypt.compare(senha, usuarioEncontrado.senha);
 
     if (!senhaValida) {
+      await registrarAuditoriaSemBloquear({
+        req,
+        usuarioId: usuarioEncontrado.id,
+        acao: "auth.login_falhou",
+        entidade: "usuario",
+        entidadeId: usuarioEncontrado.id,
+        depois: { email: emailFormatado, motivo: "senha_incorreta" },
+      });
       return res.redirect("/?erro=Usuário ou senha inválidos.");
     }
 
@@ -281,7 +304,16 @@ app.post("/login", async (req, res) => {
         perfil: usuarioEncontrado.perfil.nome, // 'ADMIN', 'TECNICO' ou 'SOLICITANTE'
       };
 
-      console.log(`🔑 Login bem-sucedido: ${usuarioEncontrado.nome} (${usuarioEncontrado.email})`);
+      console.log(
+        `🔑 Login bem-sucedido: ${usuarioEncontrado.nome} (${usuarioEncontrado.email})`,
+      );
+      registrarAuditoriaSemBloquear({
+        req,
+        usuarioId: usuarioEncontrado.id,
+        acao: "auth.login",
+        entidade: "usuario",
+        entidadeId: usuarioEncontrado.id,
+      });
       req.session.save(() => res.redirect("/dashboard"));
     });
   } catch (error) {
@@ -293,7 +325,19 @@ app.post("/login", async (req, res) => {
 // ==========================================
 // AUTENTICAÇÃO: SAIR DO SISTEMA (LOGOUT)
 // ==========================================
-app.get("/logout", (req, res) => {
+app.get("/logout", async (req, res) => {
+  const usuarioId = req.session.usuario?.id;
+
+  if (usuarioId) {
+    await registrarAuditoriaSemBloquear({
+      req,
+      usuarioId,
+      acao: "auth.logout",
+      entidade: "usuario",
+      entidadeId: usuarioId,
+    });
+  }
+
   req.session.destroy(() => {
     res.redirect("/");
   });
@@ -362,8 +406,8 @@ app.get("/dashboard", async (req, res) => {
       _count: { _all: true },
     });
     const quantidadeDoStatus = (status) =>
-      contagemPorStatus.find((grupo) => grupo.status === status)?._count
-        ._all || 0;
+      contagemPorStatus.find((grupo) => grupo.status === status)?._count._all ||
+      0;
 
     const kpis = {
       abertos: quantidadeDoStatus("ABERTO"),
@@ -519,7 +563,8 @@ app.post("/novo-chamado", async (req, res) => {
 
     // 1. Valida os campos obrigatórios (o "required" do HTML pode ser contornado)
     const tituloLimpo = typeof titulo === "string" ? titulo.trim() : "";
-    const descricaoLimpa = typeof descricao === "string" ? descricao.trim() : "";
+    const descricaoLimpa =
+      typeof descricao === "string" ? descricao.trim() : "";
     const idCategoria = paraIdValido(categoriaId);
     const idFila = paraIdValido(filaId);
 
@@ -870,7 +915,8 @@ app.post("/chamado/:id/status", async (req, res) => {
     const { transicao } = validacao;
 
     // 2. Ações como Resolver, Cancelar e Recusar solução exigem um texto
-    const texto = typeof req.body.texto === "string" ? req.body.texto.trim() : "";
+    const texto =
+      typeof req.body.texto === "string" ? req.body.texto.trim() : "";
     if (transicao.texto && !texto) {
       const pedido =
         transicao.texto === "solucao"
@@ -1187,7 +1233,9 @@ app.get("/relatorios", exigirPerfil(...PERFIS_EQUIPE), async (req, res) => {
 
       let tmrTecnico = "—";
       if (resolvidosTecnico.length > 0) {
-        const mediaMinutos = Math.round(somaMinutosTecnico / resolvidosTecnico.length);
+        const mediaMinutos = Math.round(
+          somaMinutosTecnico / resolvidosTecnico.length,
+        );
         const horas = Math.floor(mediaMinutos / 60);
         const minutos = mediaMinutos % 60;
         tmrTecnico = horas > 0 ? `${horas}h ${minutos}m` : `${minutos}m`;
@@ -1333,14 +1381,35 @@ app.post("/administracao/usuarios", exigirPerfil("ADMIN"), async (req, res) => {
     // 3. Gera a senha criptografada padrão inicial (123456)
     const senhaHash = await bcrypt.hash("123456", 10);
 
-    const novoUsuario = await prisma.usuario.create({
-      data: {
-        nome: nome.trim(),
-        email: emailFormatado,
-        senha: senhaHash,
-        cargo: cargo ? cargo.trim() : null,
-        perfilId: perfil.id,
-      },
+    // Cria o usuário e o registro de auditoria juntos: ou os dois, ou nenhum
+    const novoUsuario = await prisma.$transaction(async (tx) => {
+      const criado = await tx.usuario.create({
+        data: {
+          nome: nome.trim(),
+          email: emailFormatado,
+          senha: senhaHash,
+          cargo: cargo ? cargo.trim() : null,
+          perfilId: perfil.id,
+        },
+      });
+
+      await registrarAuditoria(
+        {
+          req,
+          acao: "usuario.criado",
+          entidade: "usuario",
+          entidadeId: criado.id,
+          depois: {
+            nome: criado.nome,
+            email: criado.email,
+            cargo: criado.cargo,
+            perfil: perfil.nome,
+          },
+        },
+        tx,
+      );
+
+      return criado;
     });
 
     console.log(
