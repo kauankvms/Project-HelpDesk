@@ -100,6 +100,7 @@
           action="/chamado/<%= chamado.id %>/comentario"
           method="POST"
         >
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <!-- Só a equipe de atendimento escolhe entre resposta pública e nota interna -->
           <% if (usuarioEhEquipe) { %>
           <div class="seletores-comentario">
@@ -173,6 +174,7 @@
         method="POST"
         class="botoes-acoes-chamado"
       >
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <% if (chamado.status !== 'RESOLVIDO') { %>
         <button
           type="submit"
@@ -231,6 +233,7 @@
           method="POST"
           style="margin-top: 0.35rem"
         >
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <select
             name="tecnicoId"
             onchange="this.form.submit()"

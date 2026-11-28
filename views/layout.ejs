@@ -56,11 +56,14 @@
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
+          <!-- Busca global ainda não implementada -->
           <input
             type="text"
-            placeholder="Busca global (ID, chamado, artigo)..."
-            aria-label="Busca global (ID, chamado, artigo)..."
+            placeholder="Busca global (em breve)"
+            aria-label="Busca global (em breve)"
+            title="Em breve"
             autocomplete="off"
+            disabled
           />
         </div>
 
@@ -269,20 +272,13 @@
             </svg>
           </button>
 
-          <!-- Submenu estilo Gaveta Integrada -->
+          <!-- Submenu estilo Gaveta Integrada: filas ativas do banco (filasMenu, carregado no server.js) -->
           <div class="submenu-filas" id="submenu-filas">
-            <a href="/chamados?fila=suporte-tecnico" class="sublink-fila">
-              <span>Suporte Técnico</span>
+            <% (typeof filasMenu !== 'undefined' ? filasMenu : []).forEach(function(fila) { %>
+            <a href="/chamados?fila=<%= fila.id %>" class="sublink-fila">
+              <span><%= fila.nome %></span>
             </a>
-            <a href="/chamados?fila=infraestrutura" class="sublink-fila">
-              <span>Infraestrutura</span>
-            </a>
-            <a href="/chamados?fila=recursos-humanos" class="sublink-fila">
-              <span>Recursos Humanos</span>
-            </a>
-            <a href="/chamados?fila=financeiro" class="sublink-fila">
-              <span>Financeiro</span>
-            </a>
+            <% }); %>
           </div>
         </div>
       </section>
@@ -324,12 +320,13 @@
       <%- body %>
     </main>
 
-    <!-- BOTÃO FLUTUANTE DE SUPORTE ONLINE (CANTO INFERIOR) -->
+    <!-- BOTÃO FLUTUANTE DE SUPORTE ONLINE (CANTO INFERIOR) — chat ainda não implementado -->
     <button
       type="button"
       class="btn-suporte-flutuante"
-      title="Suporte Online HelpDesk"
-      onclick="alert('Chat de suporte em tempo real em desenvolvimento')"
+      title="Chat de suporte (em breve)"
+      aria-label="Chat de suporte (em breve)"
+      disabled
     >
       <svg
         viewBox="0 0 24 24"

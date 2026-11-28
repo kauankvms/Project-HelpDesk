@@ -39,6 +39,7 @@
           <% } %>
 
           <form id="form-login" action="/login" method="POST">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
             <div class="campo">
               <label for="email">E-mail</label>
               <div class="input-icon">
@@ -54,7 +55,8 @@
             <div class="campo">
               <div class="linha-senha">
                 <label for="senha">Senha</label>
-                <a href="#">Esqueci minha senha</a>
+                <!-- Recuperação de senha ainda não implementada -->
+                <span class="link-em-breve" title="Em breve">Esqueci minha senha (em breve)</span>
               </div>
               <div class="input-icon">
                 <svg viewBox="0 0 24 24" class="icon">
@@ -75,15 +77,16 @@
 
             <div class="campo">
               <label for="origem">Origem de login</label>
+              <!-- Só o banco local funciona por enquanto; o servidor não lê este campo -->
               <select id="origem" name="origem">
                 <option value="local">Banco de dados do HelpDesk</option>
-                <option value="ad">Active Directory</option>
+                <option value="ad" disabled>Active Directory (em breve)</option>
               </select>
             </div>
 
             <div class="campo campo-checkbox">
-              <input type="checkbox" id="lembrar" name="lembrar" />
-              <label for="lembrar">Lembrar de mim</label>
+              <input type="checkbox" id="lembrar" name="lembrar" disabled />
+              <label for="lembrar" title="Em breve">Lembrar de mim (em breve)</label>
             </div>
 
             <div class="campo">

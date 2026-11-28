@@ -46,6 +46,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function adicionarArquivos(novosArquivos) {
+    // Enquanto o envio de anexos não existir no servidor, a área fica desabilitada
+    // (o "disabled" do input não bloqueia o arrastar e soltar, por isso a checagem aqui)
+    if (inputAnexos.disabled) return;
     arquivosSelecionados = [...arquivosSelecionados, ...novosArquivos];
     renderizarListaArquivos();
   }

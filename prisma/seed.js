@@ -220,6 +220,23 @@ async function main() {
     },
   });
 
+  // Os chamados acima usam números fixos (INC-1001, INC-1002). Ajusta a sequence
+  // para o próximo chamado aberto pelo sistema continuar depois do maior número.
+  // (A sequence é criada pela migration "sequencia_numero_chamado".)
+  await prisma.$queryRaw`
+    SELECT setval(
+      'chamado_numero_seq',
+      GREATEST(
+        1001,
+        COALESCE(
+          (SELECT MAX(CAST(SUBSTRING("numero" FROM 5) AS INTEGER))
+             FROM "chamados" WHERE "numero" ~ '^INC-[0-9]+$'),
+          1000
+        ) + 1
+      ),
+      false
+    )`;
+
   console.log("✅ Chamados de teste criados com sucesso.");
 
   // 6. Criar Artigos da Base de Conhecimento

@@ -367,3 +367,44 @@ tbody tr:hover {
   font-size: 0.9rem;
   font-weight: 500;
 }
+
+/* =========================================================
+   FUNCIONALIDADES "EM BREVE"
+   Elementos que já aparecem na tela, mas ainda não funcionam.
+   ========================================================= */
+.selo-em-breve {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--cor-cinza-borda);
+  color: var(--cor-cinza-texto-secundario);
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.area-upload.area-desabilitada,
+.area-upload.area-desabilitada:hover {
+  opacity: 0.55;
+  cursor: not-allowed;
+  border-color: var(--cor-cinza-borda);
+  background-color: var(--cor-cinza-fundo);
+}
+
+.busca-global-topbar input:disabled,
+.btn-acao-tabela:disabled,
+.btn-suporte-flutuante:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Desliga o efeito de hover dos botões desabilitados */
+.btn-acao-tabela:disabled:hover {
+  color: var(--cor-cinza-texto-secundario);
+  background-color: transparent;
+}
+.btn-suporte-flutuante:disabled:hover {
+  background-color: var(--cor-azul-principal);
+  transform: none;
+}

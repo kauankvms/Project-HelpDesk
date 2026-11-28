@@ -17,6 +17,7 @@
   action="/novo-chamado"
   method="POST"
 >
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
   <!-- COLUNA PRINCIPAL (ESQUERDA) -->
   <div class="coluna-principal">
     <div class="card-formulario">
@@ -51,15 +52,16 @@
         ></textarea>
       </div>
 
-      <!-- Área de Anexos (Dropzone) -->
+      <!-- Área de Anexos (Dropzone) — o envio ao servidor ainda não está implementado -->
       <div class="campo-grupo">
-        <label>Anexos (Opcional)</label>
-        <div class="area-upload" id="area-upload">
+        <label>Anexos <span class="selo-em-breve">Em breve</span></label>
+        <div class="area-upload area-desabilitada" id="area-upload" title="Envio de anexos em breve">
           <input
             type="file"
             id="input-anexos"
             multiple
             class="input-file-escondido"
+            disabled
           />
           <svg
             viewBox="0 0 24 24"
@@ -93,19 +95,16 @@
     <div class="card-formulario">
       <h3>Classificação & Atendimento</h3>
 
-      <!-- Solicitante -->
+      <!-- Solicitante: o servidor sempre usa o usuário logado. Abrir em nome de outra pessoa virá depois. -->
       <div class="campo-grupo">
-        <label for="solicitante"
-          >Solicitante <span class="obrigatorio">*</span></label
-        >
-        <select id="solicitante" name="solicitante" required>
-          <option value="kauan" selected>Kauan Vitor (Você)</option>
-          <option value="mariana">Mariana Souza</option>
-          <option value="carlos">Carlos Lima</option>
-          <option value="fernanda">Fernanda Costa</option>
-          <option value="pedro">Pedro Santos</option>
-          <option value="ana">Ana Ribeiro</option>
-        </select>
+        <label for="solicitante">Solicitante</label>
+        <input
+          type="text"
+          id="solicitante"
+          value="<%= usuarioLogado ? usuarioLogado.nome : '' %> (você)"
+          readonly
+        />
+        <span class="dica-campo">Abrir chamado em nome de outra pessoa: em breve.</span>
       </div>
 
       <!-- Fila -->
@@ -155,17 +154,11 @@
         </select>
       </div>
 
-      <!-- Ativo Relacionado -->
+      <!-- Ativo Relacionado — o cadastro de ativos ainda não existe -->
       <div class="campo-grupo">
-        <label for="ativo">Ativo Relacionado (Opcional)</label>
-        <select id="ativo" name="ativo">
+        <label for="ativo">Ativo Relacionado <span class="selo-em-breve">Em breve</span></label>
+        <select id="ativo" name="ativo" disabled>
           <option value="">Nenhum ativo associado</option>
-          <option value="not-042">Notebook Dell Inspiron #NOT-042</option>
-          <option value="mon-015">Monitor LG 24" #MON-015</option>
-          <option value="imp-003">Impressora HP LaserJet #IMP-003</option>
-          <option value="srv-001">
-            Servidor de Arquivos Principal #SRV-001
-          </option>
         </select>
         <span class="dica-campo"
           >Vincule o equipamento ou sistema com defeito.</span

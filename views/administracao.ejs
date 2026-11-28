@@ -103,8 +103,9 @@
               <button
                 type="button"
                 class="btn-acao-tabela"
-                title="Editar Usuário"
-                aria-label="Editar Usuário"
+                title="Editar usuário (em breve)"
+                aria-label="Editar usuário (em breve)"
+                disabled
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -285,6 +286,7 @@
       </button>
     </div>
     <form id="form-novo-usuario" action="/administracao/usuarios" method="POST">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <div class="campo-grupo">
         <label for="nome-usuario"
           >Nome Completo <span class="obrigatorio">*</span></label

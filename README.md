@@ -18,8 +18,8 @@ O projeto está em desenvolvimento. A lista do que já funciona e do que ainda e
 |---|---|---|
 | Login | `/` | Login por e-mail e senha (hash bcrypt) |
 | Dashboard | `/dashboard` | Contagem de chamados por status, gráfico de rosca, chamados por categoria e os 5 mais recentes |
-| Chamados | `/chamados` | Lista com filtros simultâneos (status, fila, categoria, prioridade, técnico e busca) e paginação no navegador |
-| Novo chamado | `/novo-chamado` | Abertura de chamado. O prazo de SLA vem das horas definidas na categoria |
+| Chamados | `/chamados` | Lista com filtros simultâneos (status, fila, categoria, prioridade, técnico e busca) e paginação no navegador. `?fila=<id>` abre já filtrada (links do menu lateral) |
+| Novo chamado | `/novo-chamado` | Abertura de chamado. O número (`INC-1001`…) vem de uma sequence do banco, e o prazo de SLA vem das horas da categoria |
 | Detalhes do chamado | `/chamado/:id` | Comentários (públicos ou notas internas), histórico de alterações, mudança de status e atribuição de técnico |
 | Base de conhecimento | `/base-conhecimento` | Artigos publicados, com busca por texto e filtro por categoria |
 | Relatórios | `/relatorios` | Total, resolvidos, tempo médio de resolução (TMR), % de SLA cumprido e desempenho por técnico, por período |
@@ -68,11 +68,13 @@ Todas as rotas, exceto o login, exigem um usuário logado.
    ```env
    DATABASE_URL="postgresql://usuario:senha@host/banco?sslmode=require"
    SESSION_SECRET="um-texto-longo-e-aleatorio"
+   # Opcional: fuso usado nas datas e nos períodos dos relatórios (padrão: America/Sao_Paulo)
+   FUSO_HORARIO="America/Sao_Paulo"
    ```
 
    Sem `SESSION_SECRET`, o sistema usa um valor de desenvolvimento e mostra um aviso no terminal.
 
-3. Crie as tabelas no banco:
+3. Crie as tabelas no banco (e rode de novo sempre que houver uma migration nova em `prisma/migrations/`):
 
    ```bash
    npx prisma migrate deploy
@@ -124,14 +126,22 @@ Project_HelpDesk/
 
 ---
 
+## Segurança
+
+- Senhas guardadas com hash bcrypt; um novo ID de sessão é gerado a cada login (evita *session fixation*).
+- Cookie da sessão `httpOnly` e `sameSite: "lax"`.
+- **Proteção CSRF:** cada sessão tem um token aleatório, enviado em todo formulário `POST` (campo escondido `_csrf`) e conferido pelo servidor. Se a sessão expirar com a página aberta, o envio é recusado com uma mensagem pedindo para tentar de novo.
+- Perfis conferidos no servidor em cada rota restrita (esconder um botão não basta).
+
+---
+
 ## Limitações conhecidas
 
-O que aparece na tela, mas ainda **não funciona**:
+Aparecem na tela marcados como **"em breve"** (desabilitados):
 
-- Anexos no novo chamado: a área de upload existe, mas os arquivos não são enviados.
-- Campos "Solicitante" e "Ativo relacionado" do novo chamado: as opções são de exemplo e o servidor ignora os valores. O solicitante é sempre o usuário logado.
-- Login: "Origem de login (Active Directory)", "Lembrar de mim" e "Esqueci minha senha".
-- Busca global no topo, lista de filas no menu lateral e botão "Suporte".
+- Anexos, "Ativo relacionado" e abrir chamado em nome de outra pessoa, no novo chamado.
+- Login com Active Directory, "Lembrar de mim" e "Esqueci minha senha".
+- Busca global no topo e botão "Suporte".
 - Editar usuário na Administração.
 
 Regras que ainda estão simplificadas:
@@ -139,6 +149,6 @@ Regras que ainda estão simplificadas:
 - Qualquer usuário logado vê **todos** os chamados (ainda não há filtro por solicitante ou fila).
 - O status pode ir de qualquer valor para qualquer outro (ainda não há máquina de estados).
 - O SLA é calculado em horas corridas, a partir das horas da categoria (não considera a prioridade nem o horário comercial).
-- O número do chamado (`INC-1001`…) é gerado pela contagem de chamados; dois chamados criados no mesmo instante podem colidir.
 - A sessão fica na memória do servidor: reiniciar o servidor desloga todo mundo.
+- O logout é um link (`GET`), então não passa pela proteção CSRF.
 - Os perfis são fixos (Admin, Técnico e Solicitante).

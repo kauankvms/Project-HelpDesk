@@ -25,7 +25,7 @@
     <select id="filtro-fila" name="fila">
       <option value="">Todas</option>
       <% filas.forEach(function(fila) { %>
-      <option value="<%= fila.id %>"><%= fila.nome %></option>
+      <option value="<%= fila.id %>" <%= fila.id === filaSelecionada ? 'selected' : '' %>><%= fila.nome %></option>
       <% }); %>
     </select>
   </div>

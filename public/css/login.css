@@ -168,6 +168,20 @@ select {
   text-decoration: none;
 }
 
+/* Recursos do login que ainda não funcionam ("em breve") */
+.link-em-breve {
+  font-size: 0.8rem;
+  color: var(--cor-branco);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+input[type="checkbox"]:disabled,
+input[type="checkbox"]:disabled + label {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 input[type="checkbox"] {
   appearance: none;
   width: 18px;

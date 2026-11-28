@@ -1,6 +1,11 @@
 // Carrega as variáveis do arquivo .env (DATABASE_URL, SESSION_SECRET) antes de tudo
 require("dotenv").config();
 
+// Fuso horário do sistema. Vale para formatar datas e para os limites de "hoje" e "este mês"
+// nos relatórios, mesmo num servidor configurado em UTC. Pode ser trocado com FUSO_HORARIO no .env.
+process.env.TZ = process.env.FUSO_HORARIO || "America/Sao_Paulo";
+
+const crypto = require("crypto");
 const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const path = require("path");
@@ -135,6 +140,46 @@ app.use((req, res, next) => {
 });
 
 // ==========================================
+// PROTEÇÃO CSRF (token por sessão)
+// ==========================================
+// Cada sessão recebe um token aleatório. Todo formulário POST envia esse token
+// no campo escondido "_csrf", e o servidor confere se ele é igual ao da sessão.
+// Um site malicioso consegue fazer o navegador enviar o cookie da sessão,
+// mas não consegue ler o token, então o pedido dele é recusado.
+app.use((req, res, next) => {
+  if (!req.session.csrfToken) {
+    req.session.csrfToken = crypto.randomBytes(32).toString("hex");
+  }
+  res.locals.csrfToken = req.session.csrfToken;
+  next();
+});
+
+function tokenCsrfValido(tokenEnviado, tokenSessao) {
+  if (typeof tokenEnviado !== "string" || typeof tokenSessao !== "string") {
+    return false;
+  }
+  const enviado = Buffer.from(tokenEnviado);
+  const esperado = Buffer.from(tokenSessao);
+  // timingSafeEqual compara sem "vazar" pelo tempo de resposta quantos caracteres acertaram
+  return (
+    enviado.length === esperado.length &&
+    crypto.timingSafeEqual(enviado, esperado)
+  );
+}
+
+app.use((req, res, next) => {
+  if (req.method !== "POST") return next();
+  if (tokenCsrfValido(req.body?._csrf, req.session.csrfToken)) return next();
+
+  console.warn(`⚠️ Token CSRF inválido em POST ${req.path}`);
+  // Também acontece quando a sessão expira com a página aberta (ou o servidor reinicia)
+  const destino = req.session.usuario ? "/dashboard" : "/";
+  return res.redirect(
+    `${destino}?erro=Sua sessão expirou ou o formulário é inválido. Tente novamente.`,
+  );
+});
+
+// ==========================================
 // ROTAS DO SISTEMA
 // ==========================================
 
@@ -224,6 +269,23 @@ app.use((req, res, next) => {
   }
   // Bloqueia e redireciona para a tela de login
   return res.redirect("/?erro=Faça login para acessar o sistema.");
+});
+
+// Filas ativas para o menu lateral do layout (só nas telas, isto é, pedidos GET)
+app.use(async (req, res, next) => {
+  if (req.method !== "GET") return next();
+  try {
+    res.locals.filasMenu = await prisma.fila.findMany({
+      where: { ativo: true },
+      select: { id: true, nome: true },
+      orderBy: { nome: "asc" },
+    });
+  } catch (error) {
+    // O menu não pode derrubar a tela: sem as filas, ele só fica vazio
+    console.error("Erro ao carregar as filas do menu:", error);
+    res.locals.filasMenu = [];
+  }
+  next();
 });
 
 // -------------------------------------------------
@@ -352,6 +414,8 @@ app.get("/chamados", async (req, res) => {
     });
     // Técnicos para o filtro da listagem
     const tecnicos = await buscarTecnicosAtivos();
+    // ?fila=<id> (links do menu lateral) já abre a lista filtrada por essa fila
+    const filaSelecionada = paraIdValido(req.query.fila);
     res.render("chamados", {
       title: "Chamados",
       paginaAtiva: "chamados",
@@ -360,6 +424,7 @@ app.get("/chamados", async (req, res) => {
       filas,
       categorias,
       tecnicos,
+      filaSelecionada,
     });
   } catch (error) {
     console.error("Erro ao listar chamados:", error);
@@ -448,10 +513,12 @@ app.post("/novo-chamado", async (req, res) => {
       Date.now() + categoria.slaHoras * 60 * 60 * 1000,
     );
 
-    // 4. Conta quantos chamados já existem para gerar o código (ex: INC-1003)
-    // Atenção: dois chamados criados ao mesmo tempo podem receber o mesmo número.
-    const totalChamados = await prisma.chamado.count();
-    const proximoNumero = `INC-${1001 + totalChamados}`;
+    // 4. Pega o próximo número da sequence do banco (ex: INC-1003).
+    // A sequence nunca repete um valor, mesmo com dois chamados criados ao mesmo tempo.
+    // Se a gravação falhar, o número fica "pulado": é o comportamento esperado de uma sequence.
+    const [{ proximo }] =
+      await prisma.$queryRaw`SELECT nextval('chamado_numero_seq')::int AS proximo`;
+    const proximoNumero = `INC-${proximo}`;
 
     // 5. O solicitante é o usuário logado
     const solicitanteId = req.session.usuario.id;

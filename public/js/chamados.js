@@ -180,6 +180,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Inicializa a paginação no primeiro carregamento
-  renderizarPaginacao();
+  // No primeiro carregamento aplica os filtros já selecionados
+  // (ex.: a fila vinda do menu lateral, em /chamados?fila=10) e monta a paginação
+  aplicarFiltros();
 });
