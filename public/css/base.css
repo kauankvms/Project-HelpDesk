@@ -17,6 +17,7 @@
   --cor-cinza-texto: #1f2937;
   --cor-cinza-texto-secundario: #6b7280;
   --cor-cinza-texto-claro: #cbd5e1;
+  --cor-texto-mutado: #6b7280; /* Textos de estado vazio ("Nenhum chamado...") */
   --cor-texto-vermelho: #dc2f38;
   --cor-verde-texto: #1d8852;
   --cor-marrom-texto: #854d0e;

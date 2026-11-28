@@ -132,6 +132,8 @@
           action="/chamado/<%= chamado.id %>/comentario"
           method="POST"
         >
+          <!-- Só a equipe de atendimento escolhe entre resposta pública e nota interna -->
+          <% if (usuarioEhEquipe) { %>
           <div class="seletores-comentario">
             <label class="radio-label">
               <input
@@ -147,6 +149,7 @@
               <span>Nota Interna (Privada)</span>
             </label>
           </div>
+          <% } %>
           <textarea
             id="texto-comentario"
             name="conteudo"
@@ -193,7 +196,8 @@
 
   <!-- COLUNA LATERAL DE INFORMAÇÕES (DIREITA) -->
   <div class="coluna-lateral">
-    <!-- Card de Ações Rápidas -->
+    <!-- Card de Ações Rápidas (só para a equipe de atendimento) -->
+    <% if (usuarioEhEquipe) { %>
     <div class="card-detalhes card-acoes-atendimento">
       <h3>Ações do Atendimento</h3>
       <form
@@ -233,6 +237,7 @@
         <% } %>
       </form>
     </div>
+    <% } %>
 
     <!-- Card de Informações e Metadados -->
     <div class="card-detalhes">
@@ -250,6 +255,9 @@
 
       <div class="detalhe-item">
         <span class="detalhe-rotulo">Técnico Responsável</span>
+        <% if (!usuarioEhEquipe) { %>
+        <span><%= chamado.tecnico ? chamado.tecnico.nome : 'Não atribuído' %></span>
+        <% } else { %>
         <form
           action="/chamado/<%= chamado.id %>/atribuir"
           method="POST"
@@ -282,6 +290,7 @@
             <% } %>
           </select>
         </form>
+        <% } %>
       </div>
 
       <div class="detalhe-item">

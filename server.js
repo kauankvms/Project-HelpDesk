@@ -1,3 +1,6 @@
+// Carrega as variáveis do arquivo .env (DATABASE_URL, SESSION_SECRET) antes de tudo
+require("dotenv").config();
+
 const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const path = require("path");
@@ -7,6 +10,88 @@ const session = require("express-session");
 
 const app = express();
 const PORT = 3000;
+
+// ==========================================
+// CONSTANTES E FUNÇÕES AUXILIARES
+// ==========================================
+
+// Perfis que fazem parte da equipe de atendimento (atendem chamados e veem notas internas)
+const PERFIS_EQUIPE = ["ADMIN", "TECNICO"];
+
+// Status válidos do chamado e o texto amigável usado no histórico
+const NOMES_STATUS = {
+  ABERTO: "Aberto",
+  EM_ANDAMENTO: "Em andamento",
+  AGUARDANDO: "Aguardando",
+  RESOLVIDO: "Resolvido",
+  FECHADO: "Fechado",
+};
+
+// Texto gravado no histórico quando alguém adiciona uma nota interna.
+// Também é usado para esconder esses registros de quem não é da equipe.
+const ACAO_NOTA_INTERNA = "Adicionou uma nota interna";
+
+function ehEquipe(usuario) {
+  return Boolean(usuario) && PERFIS_EQUIPE.includes(usuario.perfil);
+}
+
+// Converte um valor vindo de formulário/URL em inteiro positivo, ou null se for inválido
+function paraIdValido(valor) {
+  const numero = Number(valor);
+  return Number.isInteger(numero) && numero > 0 ? numero : null;
+}
+
+// Aceita apenas datas no formato AAAA-MM-DD que existam de fato
+function ehDataValida(texto) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(texto || "") &&
+    !Number.isNaN(new Date(`${texto}T00:00:00`).getTime())
+  );
+}
+
+// Classifica o SLA de um chamado no momento "agora":
+// "cumprido" ou "violado" quando já dá para saber; null quando ainda está dentro do prazo.
+function avaliarSla(chamado, agora) {
+  if (!chamado.slaVencimento) return null;
+  const limite = new Date(chamado.slaVencimento);
+  const encerrado =
+    chamado.status === "RESOLVIDO" || chamado.status === "FECHADO";
+
+  if (encerrado) {
+    const momentoResolucao = chamado.resolvidoEm
+      ? new Date(chamado.resolvidoEm)
+      : new Date(chamado.atualizadoEm);
+    return momentoResolucao > limite ? "violado" : "cumprido";
+  }
+  return agora > limite ? "violado" : null;
+}
+
+// Monta o conic-gradient do gráfico de rosca.
+// "fatias" é uma lista de { quantidade, cor } na ordem em que devem aparecer.
+function montarGradienteRosca(fatias) {
+  const total = fatias.reduce((soma, fatia) => soma + fatia.quantidade, 0);
+  if (total === 0) return "conic-gradient(#e2e8f0 0% 100%)";
+
+  let inicio = 0;
+  const partes = fatias.map((fatia, indice) => {
+    const ultimaFatia = indice === fatias.length - 1;
+    const fim = ultimaFatia
+      ? 100
+      : inicio + Math.round((fatia.quantidade / total) * 100);
+    const parte = `${fatia.cor} ${inicio}% ${fim}%`;
+    inicio = fim;
+    return parte;
+  });
+  return `conic-gradient(${partes.join(", ")})`;
+}
+
+// Usuários ativos que podem ser atribuídos a um chamado
+function buscarTecnicosAtivos() {
+  return prisma.usuario.findMany({
+    where: { ativo: true, perfil: { nome: { in: PERFIS_EQUIPE } } },
+    orderBy: { nome: "asc" },
+  });
+}
 
 // Configuração do EJS e do Layout Mestre
 app.set("view engine", "ejs");
@@ -20,19 +105,28 @@ app.use(express.static(path.join(__dirname, "public")));
 // Para receber dados enviados por formulários (POST)
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
+
 // Configuração da Sessão de Usuário
+// O segredo deve vir do .env (SESSION_SECRET). O valor fixo abaixo serve só para desenvolvimento.
+if (!process.env.SESSION_SECRET) {
+  console.warn(
+    "⚠️ SESSION_SECRET não definido no .env. Usando o segredo de desenvolvimento.",
+  );
+}
 app.use(
   session({
-    secret: "helpdesk-secret-key-super-segura-2026",
+    secret: process.env.SESSION_SECRET || "helpdesk-segredo-desenvolvimento",
     resave: false,
     saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 8 }, // Sessão válida por 8 horas
+    cookie: { httpOnly: true, sameSite: "lax", maxAge: 1000 * 60 * 60 * 8 }, // Sessão válida por 8 horas
   }),
 );
 
-// Disponibiliza o usuário logado para todas as telas (views/EJS)
+// Disponibiliza para todas as telas o usuário logado e a mensagem de erro da URL (?erro=...)
 app.use((req, res, next) => {
   res.locals.usuarioLogado = req.session.usuario || null;
+  res.locals.mensagemErro =
+    typeof req.query.erro === "string" ? req.query.erro : null;
   next();
 });
 
@@ -83,17 +177,24 @@ app.post("/login", async (req, res) => {
       return res.redirect("/?erro=Usuário ou senha inválidos.");
     }
 
-    // 3. Salva os dados do usuário na sessão ativa
-    req.session.usuario = {
-      id: user.id,
-      nome: user.nome,
-      email: user.email,
-      cargo: user.cargo,
-      perfil: user.perfil.nome, // 'ADMIN', 'TECNICO' ou 'SOLICITANTE'
-    };
+    // 3. Gera um novo ID de sessão (evita session fixation) e salva os dados do usuário nela
+    req.session.regenerate((erroSessao) => {
+      if (erroSessao) {
+        console.error("Erro ao criar a sessão do login:", erroSessao);
+        return res.redirect("/?erro=Erro interno ao tentar fazer login.");
+      }
 
-    console.log(`🔑 Login bem-sucedido: ${user.nome} (${user.email})`);
-    res.redirect("/dashboard");
+      req.session.usuario = {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        cargo: user.cargo,
+        perfil: user.perfil.nome, // 'ADMIN', 'TECNICO' ou 'SOLICITANTE'
+      };
+
+      console.log(`🔑 Login bem-sucedido: ${user.nome} (${user.email})`);
+      req.session.save(() => res.redirect("/dashboard"));
+    });
   } catch (error) {
     console.error("Erro no processamento do login:", error);
     res.redirect("/?erro=Erro interno ao tentar fazer login.");
@@ -109,23 +210,73 @@ app.get("/logout", (req, res) => {
   });
 });
 
+// ==========================================
+// MIDDLEWARE DE PROTEÇÃO DE ROTAS (AUTH GUARD)
+// ==========================================
+// A partir deste ponto, todas as rotas exigem usuário autenticado
+app.use((req, res, next) => {
+  if (req.session && req.session.usuario) {
+    return next(); // Usuário autenticado, pode prosseguir
+  }
+  // Bloqueia e redireciona para a tela de login
+  return res.redirect("/?erro=Faça login para acessar o sistema.");
+});
+
+// -------------------------------------------------
+// Middleware de controle de papéis (RBAC)
+// -------------------------------------------------
+function requireRole(...roles) {
+  return (req, res, next) => {
+    const usuario = req.session.usuario;
+    if (!usuario) {
+      // Não deveria acontecer (o auth guard já protege), mas garante
+      return res.redirect("/?erro=Faça login para acessar o sistema.");
+    }
+    if (roles.includes(usuario.perfil)) {
+      return next(); // papel permitido
+    }
+    // Papel não autorizado: volta ao Dashboard com a mensagem.
+    // (Mandar para "/" perderia a mensagem, porque "/" redireciona quem já está logado.)
+    return res.redirect(
+      "/dashboard?erro=Acesso negado: seu perfil não tem permissão para esta área.",
+    );
+  };
+}
+
 // Dashboard
 app.get("/dashboard", async (req, res) => {
   try {
-    // 1. Contagens de KPIs por status
-    const totalChamados = await prisma.chamado.count();
-    const chamadosAbertos = await prisma.chamado.count({
-      where: { status: "ABERTO" },
+    // 1. Contagens de KPIs por status (uma única consulta agrupada)
+    const contagemPorStatus = await prisma.chamado.groupBy({
+      by: ["status"],
+      _count: { _all: true },
     });
-    const chamadosEmAndamento = await prisma.chamado.count({
-      where: { status: "EM_ANDAMENTO" },
-    });
-    const chamadosAguardando = await prisma.chamado.count({
-      where: { status: "AGUARDANDO" },
-    });
-    const chamadosResolvidos = await prisma.chamado.count({
-      where: { status: "RESOLVIDO" },
-    });
+    const quantidadeDoStatus = (status) =>
+      contagemPorStatus.find((grupo) => grupo.status === status)?._count
+        ._all || 0;
+
+    const kpis = {
+      abertos: quantidadeDoStatus("ABERTO"),
+      emAndamento: quantidadeDoStatus("EM_ANDAMENTO"),
+      aguardando: quantidadeDoStatus("AGUARDANDO"),
+      resolvidos: quantidadeDoStatus("RESOLVIDO"),
+      fechados: quantidadeDoStatus("FECHADO"),
+    };
+    kpis.total =
+      kpis.abertos +
+      kpis.emAndamento +
+      kpis.aguardando +
+      kpis.resolvidos +
+      kpis.fechados;
+
+    const gradienteRosca = montarGradienteRosca([
+      { quantidade: kpis.abertos, cor: "var(--cor-status-aberto)" },
+      { quantidade: kpis.emAndamento, cor: "var(--cor-status-em-andamento)" },
+      { quantidade: kpis.aguardando, cor: "var(--cor-status-aguardando)" },
+      { quantidade: kpis.resolvidos, cor: "var(--cor-status-resolvido)" },
+      { quantidade: kpis.fechados, cor: "var(--cor-status-fechado)" },
+    ]);
+
     // 2. Chamados agrupados por Categoria
     const categorias = await prisma.categoria.findMany({
       where: { ativo: true },
@@ -162,13 +313,8 @@ app.get("/dashboard", async (req, res) => {
       title: "Dashboard",
       paginaAtiva: "dashboard",
       caminho: ["Dashboard"],
-      kpis: {
-        total: totalChamados,
-        abertos: chamadosAbertos,
-        emAndamento: chamadosEmAndamento,
-        aguardando: chamadosAguardando,
-        resolvidos: chamadosResolvidos,
-      },
+      kpis,
+      gradienteRosca,
       categorias,
       chamadosRecentes,
       dataExtenso,
@@ -200,6 +346,8 @@ app.get("/chamados", async (req, res) => {
       where: { ativo: true },
       orderBy: { nome: "asc" },
     });
+    // Técnicos para o filtro da listagem
+    const tecnicos = await buscarTecnicosAtivos();
     res.render("chamados", {
       title: "Chamados",
       paginaAtiva: "chamados",
@@ -207,6 +355,7 @@ app.get("/chamados", async (req, res) => {
       chamados,
       filas,
       categorias,
+      tecnicos,
     });
   } catch (error) {
     console.error("Erro ao listar chamados:", error);
@@ -243,11 +392,26 @@ app.get("/novo-chamado", async (req, res) => {
 });
 
 // =======================================================
-// ROTA 2: RECEBE O FORMULÁRIO E SALVA NO BANCO NEON (POST)
+// ROTA 2: RECEBE O FORMULÁRIO E SALVA NO BANCO (POST)
 // =======================================================
 app.post("/novo-chamado", async (req, res) => {
   try {
     const { titulo, descricao, prioridade, categoriaId, filaId } = req.body;
+
+    // 1. Valida os campos obrigatórios (o "required" do HTML pode ser contornado)
+    const tituloLimpo = typeof titulo === "string" ? titulo.trim() : "";
+    const descricaoLimpa = typeof descricao === "string" ? descricao.trim() : "";
+    const idCategoria = paraIdValido(categoriaId);
+    const idFila = filaId ? paraIdValido(filaId) : null;
+
+    if (!tituloLimpo || !descricaoLimpa || !idCategoria) {
+      return res.redirect(
+        "/novo-chamado?erro=Preencha o título, a descrição e a categoria.",
+      );
+    }
+    if (filaId && !idFila) {
+      return res.redirect("/novo-chamado?erro=Fila de atendimento inválida.");
+    }
 
     // Mapeia os valores do HTML ("alta", "critica", etc.) para o Enum do PostgreSQL
     const mapaPrioridade = {
@@ -259,50 +423,59 @@ app.post("/novo-chamado", async (req, res) => {
     const prioridadeValida =
       mapaPrioridade[prioridade?.toLowerCase()] || "MEDIA";
 
-    // 1. Busca a categoria selecionada para calcular as horas de SLA
-    const categoria = await prisma.categoria.findUnique({
-      where: { id: parseInt(categoriaId) },
+    // 2. Confere se a categoria (e a fila, se informada) existem e estão ativas
+    const categoria = await prisma.categoria.findFirst({
+      where: { id: idCategoria, ativo: true },
     });
+    if (!categoria) {
+      return res.redirect("/novo-chamado?erro=Categoria inválida.");
+    }
+    if (idFila) {
+      const fila = await prisma.fila.findFirst({
+        where: { id: idFila, ativo: true },
+      });
+      if (!fila) {
+        return res.redirect("/novo-chamado?erro=Fila de atendimento inválida.");
+      }
+    }
 
-    const slaHoras = categoria ? categoria.slaHoras : 24;
-    const slaVencimento = new Date(Date.now() + slaHoras * 60 * 60 * 1000);
+    // 3. O prazo de SLA vem das horas definidas na categoria (horas corridas)
+    const slaVencimento = new Date(
+      Date.now() + categoria.slaHoras * 60 * 60 * 1000,
+    );
 
-    // 2. Conta quantos chamados já existem para gerar o código (ex: INC-1003)
+    // 4. Conta quantos chamados já existem para gerar o código (ex: INC-1003)
+    // Atenção: dois chamados criados ao mesmo tempo podem receber o mesmo número.
     const totalChamados = await prisma.chamado.count();
     const proximoNumero = `INC-${1001 + totalChamados}`;
 
-    // 3. Pega o usuário solicitante (Kauan Vitor ou o primeiro usuário cadastrado)
-    const solicitante =
-      (await prisma.usuario.findFirst({
-        where: { email: "kauan.vitor@empresa.com" },
-      })) || (await prisma.usuario.findFirst());
+    // 5. O solicitante é o usuário logado
+    const solicitanteID = req.session.usuario.id;
 
-    // 4. Grava o chamado no banco PostgreSQL do Neon
+    // 6. Grava o chamado e o primeiro registro de histórico
     const novoChamado = await prisma.chamado.create({
       data: {
         numero: proximoNumero,
-        titulo,
-        descricao,
+        titulo: tituloLimpo,
+        descricao: descricaoLimpa,
         prioridade: prioridadeValida,
         status: "ABERTO",
-        categoriaId: parseInt(categoriaId),
-        filaId: filaId ? parseInt(filaId) : null,
-        solicitanteId: solicitante.id,
+        categoriaId: idCategoria,
+        filaId: idFila,
+        solicitanteId: solicitanteID,
         slaVencimento,
         historicos: {
           create: {
             acao: "Chamado criado com status Aberto",
             campo: "status",
             valorNovo: "Aberto",
-            usuarioId: solicitante.id,
+            usuarioId: solicitanteID,
           },
         },
       },
     });
 
-    console.log(
-      `✅ Chamado ${novoChamado.numero} gravado com sucesso no Neon!`,
-    );
+    console.log(`✅ Chamado ${novoChamado.numero} gravado com sucesso!`);
 
     // Redireciona o usuário para a página de listagem de chamados
     res.redirect("/chamados");
@@ -315,66 +488,55 @@ app.post("/novo-chamado", async (req, res) => {
 // Detalhes de um Chamado
 app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
   try {
-    const idParam = req.params.id;
+    const usuarioEhEquipe = ehEquipe(req.session.usuario);
+
+    // Quem não é da equipe não vê notas internas nem o registro delas no histórico
+    const includeChamado = {
+      solicitante: true,
+      tecnico: true,
+      fila: true,
+      categoria: true,
+      comentarios: {
+        where: usuarioEhEquipe ? undefined : { ehInterno: false },
+        include: { autor: true },
+        orderBy: { criadoEm: "asc" },
+      },
+      historicos: {
+        where: usuarioEhEquipe
+          ? undefined
+          : { NOT: { acao: ACAO_NOTA_INTERNA } },
+        include: { usuario: true },
+        orderBy: { criadoEm: "desc" },
+      },
+    };
+
     let chamado = null;
 
-    //Se passou um ID número (ex: /chamado/1 ou /chamado/3)
-    if (idParam && !isNaN(idParam)) {
-      chamado = await prisma.chamado.findUnique({
-        where: { id: parseInt(idParam) },
-        include: {
-          solicitante: true,
-          tecnico: true,
-          fila: true,
-          categoria: true,
-          comentarios: {
-            include: { autor: true },
-            orderBy: { criadoEm: "asc" },
-          },
-          historicos: {
-            include: { usuario: true },
-            orderBy: { criadoEm: "desc" },
-          },
-        },
-      });
-    }
-
-    //Se não encontrou por número ou acessou sem ID, pega o último chamado aberto
-    if (!chamado) {
+    if (req.params.id !== undefined) {
+      // /chamado/:id — o chamado precisa existir; não abrimos outro no lugar
+      const idChamado = paraIdValido(req.params.id);
+      if (idChamado) {
+        chamado = await prisma.chamado.findUnique({
+          where: { id: idChamado },
+          include: includeChamado,
+        });
+      }
+      if (!chamado) {
+        return res.redirect("/chamados?erro=Chamado não encontrado.");
+      }
+    } else {
+      // /detalhes-chamado (rota antiga, sem ID): abre o chamado criado mais recentemente
       chamado = await prisma.chamado.findFirst({
         orderBy: { criadoEm: "desc" },
-        include: {
-          solicitante: true,
-          tecnico: true,
-          fila: true,
-          categoria: true,
-          comentarios: {
-            include: { autor: true },
-            orderBy: { criadoEm: "asc" },
-          },
-          historicos: {
-            include: { usuario: true },
-            orderBy: { criadoEm: "desc" },
-          },
-        },
+        include: includeChamado,
       });
+      if (!chamado) {
+        return res.redirect("/chamados");
+      }
     }
 
-    if (!chamado) {
-      return res.redirect("/chamados");
-    }
-
-    // Busca os técnicos e admins disponíveis para atribuição
-    const tecnicos = await prisma.usuario.findMany({
-      where: {
-        ativo: true,
-        perfil: {
-          nome: { in: ["ADMIN", "TECNICO"] },
-        },
-      },
-      include: { perfil: true },
-      orderBy: { nome: "asc" },
-    });
+    // Técnicos e admins disponíveis para atribuição
+    const tecnicos = await buscarTecnicosAtivos();
 
     res.render("detalhes-chamado", {
       title: `Chamado #${chamado.numero}`,
@@ -382,6 +544,7 @@ app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
       caminho: ["Chamados", `#${chamado.numero}`],
       chamado,
       tecnicos,
+      usuarioEhEquipe,
     });
   } catch (error) {
     console.error("Erro ao carregar detalhes do chamado:", error);
@@ -394,42 +557,50 @@ app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
 // =======================================================
 app.post("/chamado/:id/comentario", async (req, res) => {
   try {
-    const chamadoId = parseInt(req.params.id);
+    const chamadoId = paraIdValido(req.params.id);
     const { conteudo, tipoComentario } = req.body;
 
-    if (!conteudo || !conteudo.trim()) {
+    if (!chamadoId) {
+      return res.redirect("/chamados?erro=Chamado não encontrado.");
+    }
+    if (typeof conteudo !== "string" || !conteudo.trim()) {
       return res.redirect(`/chamado/${chamadoId}`);
     }
 
-    // Pega o usuário logado/padrão (Kauan Vitor)
-    const autor =
-      (await prisma.usuario.findFirst({
-        where: { email: "kauan.vitor@empresa.com" },
-      })) || (await prisma.usuario.findFirst());
-
-    const ehInterno = tipoComentario === "interno";
-
-    // 1. Grava o comentário no banco
-    await prisma.comentario.create({
-      data: {
-        conteudo: conteudo.trim(),
-        ehInterno,
-        chamadoId,
-        autorId: autor.id,
-      },
+    const chamadoExiste = await prisma.chamado.findUnique({
+      where: { id: chamadoId },
+      select: { id: true },
     });
+    if (!chamadoExiste) {
+      return res.redirect("/chamados?erro=Chamado não encontrado.");
+    }
 
-    // 2. Grava um registro no histórico de auditoria
-    await prisma.historico.create({
-      data: {
-        acao: ehInterno
-          ? "Adicionou uma nota interna"
-          : "Enviou uma resposta pública",
-        campo: "comentario",
-        chamadoId,
-        usuarioId: autor.id,
-      },
-    });
+    // Pega o ID do usuário atualmente logado
+    const autorId = req.session.usuario.id;
+
+    // Só a equipe de atendimento pode registrar notas internas
+    const ehInterno =
+      tipoComentario === "interno" && ehEquipe(req.session.usuario);
+
+    // Grava o comentário e o registro no histórico juntos (ou nenhum dos dois)
+    await prisma.$transaction([
+      prisma.comentario.create({
+        data: {
+          conteudo: conteudo.trim(),
+          ehInterno,
+          chamadoId,
+          autorId,
+        },
+      }),
+      prisma.historico.create({
+        data: {
+          acao: ehInterno ? ACAO_NOTA_INTERNA : "Enviou uma resposta pública",
+          campo: "comentario",
+          chamadoId,
+          usuarioId: autorId,
+        },
+      }),
+    ]);
 
     console.log(`💬 Novo comentário gravado no chamado #${chamadoId}`);
     res.redirect(`/chamado/${chamadoId}`);
@@ -442,122 +613,151 @@ app.post("/chamado/:id/comentario", async (req, res) => {
 // =======================================================
 // ROTA: ATRIBUIR TÉCNICO AO CHAMADO (POST)
 // =======================================================
-app.post("/chamado/:id/atribuir", async (req, res) => {
-  try {
-    const chamadoId = parseInt(req.params.id);
-    const { tecnicoId } = req.body;
-    const novoTecnicoId = tecnicoId ? parseInt(tecnicoId) : null;
+app.post(
+  "/chamado/:id/atribuir",
+  requireRole(...PERFIS_EQUIPE),
+  async (req, res) => {
+    try {
+      const chamadoId = paraIdValido(req.params.id);
+      if (!chamadoId) {
+        return res.redirect("/chamados?erro=Chamado não encontrado.");
+      }
 
-    const chamadoAtual = await prisma.chamado.findUnique({
-      where: { id: chamadoId },
-      include: { tecnico: true },
-    });
+      const { tecnicoId } = req.body;
+      const novoTecnicoId = tecnicoId ? paraIdValido(tecnicoId) : null;
 
-    if (!chamadoAtual) {
-      return res.redirect("/chamados");
-    }
-
-    const autor = req.session.usuario || { id: 1, nome: "Kauan Vitor" };
-
-    let nomeNovoTecnico = "Não atribuído";
-    if (novoTecnicoId) {
-      const tec = await prisma.usuario.findUnique({
-        where: { id: novoTecnicoId },
+      const chamadoAtual = await prisma.chamado.findUnique({
+        where: { id: chamadoId },
+        include: { tecnico: true },
       });
-      if (tec) nomeNovoTecnico = tec.nome;
+
+      if (!chamadoAtual) {
+        return res.redirect("/chamados?erro=Chamado não encontrado.");
+      }
+
+      // O técnico escolhido precisa existir, estar ativo e ser da equipe
+      let nomeNovoTecnico = "Não atribuído";
+      if (tecnicoId) {
+        const tecnico = novoTecnicoId
+          ? await prisma.usuario.findFirst({
+              where: {
+                id: novoTecnicoId,
+                ativo: true,
+                perfil: { nome: { in: PERFIS_EQUIPE } },
+              },
+            })
+          : null;
+        if (!tecnico) {
+          return res.redirect(`/chamado/${chamadoId}?erro=Técnico inválido.`);
+        }
+        nomeNovoTecnico = tecnico.nome;
+      }
+
+      const autorId = req.session.usuario.id;
+
+      // Atualiza o chamado e registra no histórico juntos (ou nenhum dos dois)
+      await prisma.$transaction([
+        prisma.chamado.update({
+          where: { id: chamadoId },
+          data: { tecnicoId: novoTecnicoId },
+        }),
+        prisma.historico.create({
+          data: {
+            acao: novoTecnicoId
+              ? `Atribuiu o chamado para o técnico ${nomeNovoTecnico}`
+              : "Removeu a atribuição do chamado",
+            campo: "tecnico",
+            valorAntigo: chamadoAtual.tecnico
+              ? chamadoAtual.tecnico.nome
+              : "Não atribuído",
+            valorNovo: nomeNovoTecnico,
+            chamadoId,
+            usuarioId: autorId,
+          },
+        }),
+      ]);
+
+      console.log(
+        `👤 Chamado #${chamadoId} atribuído para: ${nomeNovoTecnico}`,
+      );
+      res.redirect(`/chamado/${chamadoId}`);
+    } catch (error) {
+      console.error("Erro ao atribuir técnico:", error);
+      res.status(500).send("Erro interno ao atribuir técnico.");
     }
-
-    // 1. Atualiza no banco
-    await prisma.chamado.update({
-      where: { id: chamadoId },
-      data: { tecnicoId: novoTecnicoId },
-    });
-
-    // 2. Registra na auditoria
-    await prisma.historico.create({
-      data: {
-        acao: novoTecnicoId
-          ? `Atribuiu o chamado para o técnico ${nomeNovoTecnico}`
-          : "Removeu a atribuição do chamado",
-        campo: "tecnico",
-        valorAntigo: chamadoAtual.tecnico
-          ? chamadoAtual.tecnico.nome
-          : "Não atribuído",
-        valorNovo: nomeNovoTecnico,
-        chamadoId,
-        usuarioId: autor.id,
-      },
-    });
-
-    console.log(`👤 Chamado #${chamadoId} atribuído para: ${nomeNovoTecnico}`);
-    res.redirect(`/chamado/${chamadoId}`);
-  } catch (error) {
-    console.error("Erro ao atribuir técnico:", error);
-    res.status(500).send("Erro interno ao atribuir técnico.");
-  }
-});
+  },
+);
 
 // =======================================================
 // ROTA: ATUALIZAR STATUS DO CHAMADO (POST)
 // =======================================================
-app.post("/chamado/:id/status", async (req, res) => {
-  try {
-    const chamadoId = parseInt(req.params.id);
-    const { novoStatus } = req.body;
+app.post(
+  "/chamado/:id/status",
+  requireRole(...PERFIS_EQUIPE),
+  async (req, res) => {
+    try {
+      const chamadoId = paraIdValido(req.params.id);
+      if (!chamadoId) {
+        return res.redirect("/chamados?erro=Chamado não encontrado.");
+      }
 
-    const chamadoAtual = await prisma.chamado.findUnique({
-      where: { id: chamadoId },
-    });
+      const { novoStatus } = req.body;
+      if (!NOMES_STATUS[novoStatus]) {
+        return res.redirect(`/chamado/${chamadoId}?erro=Status inválido.`);
+      }
 
-    if (!chamadoAtual) {
-      return res.redirect("/chamados");
+      const chamadoAtual = await prisma.chamado.findUnique({
+        where: { id: chamadoId },
+      });
+
+      if (!chamadoAtual) {
+        return res.redirect("/chamados?erro=Chamado não encontrado.");
+      }
+
+      const autorId = req.session.usuario.id;
+      const statusAntigoTexto =
+        NOMES_STATUS[chamadoAtual.status] || chamadoAtual.status;
+      const statusNovoTexto = NOMES_STATUS[novoStatus];
+
+      // Data de resolução:
+      // - RESOLVIDO grava a data agora;
+      // - FECHADO mantém a data em que foi resolvido (é ela que mede o SLA);
+      // - qualquer outro status significa que o chamado voltou ao atendimento, então ela é limpa.
+      const dadosAtualizados = { status: novoStatus };
+      if (novoStatus === "RESOLVIDO") {
+        dadosAtualizados.resolvidoEm = new Date();
+      } else if (novoStatus !== "FECHADO") {
+        dadosAtualizados.resolvidoEm = null;
+      }
+
+      // Atualiza o chamado e registra no histórico juntos (ou nenhum dos dois)
+      await prisma.$transaction([
+        prisma.chamado.update({
+          where: { id: chamadoId },
+          data: dadosAtualizados,
+        }),
+        prisma.historico.create({
+          data: {
+            acao: `Status alterado de ${statusAntigoTexto} para ${statusNovoTexto}`,
+            campo: "status",
+            valorAntigo: statusAntigoTexto,
+            valorNovo: statusNovoTexto,
+            chamadoId,
+            usuarioId: autorId,
+          },
+        }),
+      ]);
+
+      console.log(
+        `🔄 Status do chamado #${chamadoId} alterado para: ${statusNovoTexto}`,
+      );
+      res.redirect(`/chamado/${chamadoId}`);
+    } catch (error) {
+      console.error("Erro ao atualizar status:", error);
+      res.status(500).send("Erro interno ao atualizar status.");
     }
-
-    const autor = req.session.usuario || { id: 1, nome: "Kauan Vitor" };
-
-    // Nomes amigáveis em português para a auditoria
-    const nomesStatus = {
-      ABERTO: "Aberto",
-      EM_ANDAMENTO: "Em andamento",
-      AGUARDANDO: "Aguardando",
-      RESOLVIDO: "Resolvido",
-      FECHADO: "Fechado",
-    };
-
-    const statusAntigoTexto =
-      nomesStatus[chamadoAtual.status] || chamadoAtual.status;
-    const statusNovoTexto = nomesStatus[novoStatus] || novoStatus;
-
-    // 1. Atualiza no banco
-    await prisma.chamado.update({
-      where: { id: chamadoId },
-      data: {
-        status: novoStatus,
-        resolvidoEm: novoStatus === "RESOLVIDO" ? new Date() : null,
-      },
-    });
-
-    // 2. Registra na auditoria com texto limpo e profissional
-    await prisma.historico.create({
-      data: {
-        acao: `Status alterado de ${statusAntigoTexto} para ${statusNovoTexto}`,
-        campo: "status",
-        valorAntigo: statusAntigoTexto,
-        valorNovo: statusNovoTexto,
-        chamadoId,
-        usuarioId: autor.id,
-      },
-    });
-
-    console.log(
-      `🔄 Status do chamado #${chamadoId} alterado para: ${statusNovoTexto}`,
-    );
-    res.redirect(`/chamado/${chamadoId}`);
-  } catch (error) {
-    console.error("Erro ao atualizar status:", error);
-    res.status(500).send("Erro interno ao atualizar status.");
-  }
-});
+  },
+);
 
 // Base de Conhecimento
 app.get("/base-conhecimento", async (req, res) => {
@@ -590,7 +790,7 @@ app.get("/base-conhecimento", async (req, res) => {
 // ==========================================
 // RELATÓRIOS E INDICADORES DE DESEMPENHO (GET)
 // ==========================================
-app.get("/relatorios", async (req, res) => {
+app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
   try {
     const periodo = req.query.periodo || "semana";
     const dataInicioQuery = req.query.inicio;
@@ -601,6 +801,14 @@ app.get("/relatorios", async (req, res) => {
     let dataFiltroFim = null;
 
     if (dataInicioQuery && dataFimQuery) {
+      // Período personalizado: as duas datas precisam ser válidas e em ordem
+      if (
+        !ehDataValida(dataInicioQuery) ||
+        !ehDataValida(dataFimQuery) ||
+        dataInicioQuery > dataFimQuery
+      ) {
+        return res.redirect("/relatorios?erro=Período personalizado inválido.");
+      }
       dataFiltroInicio = new Date(`${dataInicioQuery}T00:00:00`);
       dataFiltroFim = new Date(`${dataFimQuery}T23:59:59`);
     } else if (periodo === "hoje") {
@@ -677,28 +885,14 @@ app.get("/relatorios", async (req, res) => {
       tmaFormatado = horas > 0 ? `${horas}h ${minutos}m` : `${minutos}m`;
     }
 
-    // SLA Cumprido vs Violado
+    // SLA Cumprido vs Violado (chamados ainda dentro do prazo não entram na conta)
     let slaViolado = 0;
     let slaCumpridoQtd = 0;
 
     chamados.forEach((c) => {
-      if (c.slaVencimento) {
-        const limite = new Date(c.slaVencimento);
-        if (c.status === "RESOLVIDO" || c.status === "FECHADO") {
-          const momentoResolucao = c.resolvidoEm
-            ? new Date(c.resolvidoEm)
-            : new Date(c.atualizadoEm);
-          if (momentoResolucao > limite) {
-            slaViolado++;
-          } else {
-            slaCumpridoQtd++;
-          }
-        } else {
-          if (agora > limite) {
-            slaViolado++;
-          }
-        }
-      }
+      const situacaoSla = avaliarSla(c, agora);
+      if (situacaoSla === "violado") slaViolado++;
+      if (situacaoSla === "cumprido") slaCumpridoQtd++;
     });
 
     const totalComAnaliseSla = slaCumpridoQtd + slaViolado;
@@ -707,7 +901,7 @@ app.get("/relatorios", async (req, res) => {
         ? Math.round((slaCumpridoQtd / totalComAnaliseSla) * 100)
         : 100;
 
-    // 3. Distribuição por Status (para o gráfico Rosca)
+    // 3. Distribuição por Status (para o gráfico Rosca). FECHADO é contado junto com RESOLVIDO.
     const contagemStatus = {
       ABERTO: 0,
       EM_ANDAMENTO: 0,
@@ -722,22 +916,21 @@ app.get("/relatorios", async (req, res) => {
     });
 
     // Calcula o gradiente da rosca direto no backend (à prova de quebras no EJS)
-    let gradienteRosca = "conic-gradient(#e2e8f0 0% 100%)";
-    if (totalChamados > 0) {
-      const pAberto = Math.round((contagemStatus.ABERTO / totalChamados) * 100);
-      const pAndamento = Math.round(
-        (contagemStatus.EM_ANDAMENTO / totalChamados) * 100,
-      );
-      const pAguardando = Math.round(
-        (contagemStatus.AGUARDANDO / totalChamados) * 100,
-      );
-
-      const stop1 = pAberto;
-      const stop2 = stop1 + pAndamento;
-      const stop3 = stop2 + pAguardando;
-
-      gradienteRosca = `conic-gradient(var(--cor-status-aberto) 0% ${stop1}%, var(--cor-status-em-andamento) ${stop1}% ${stop2}%, var(--cor-status-aguardando) ${stop2}% ${stop3}%, var(--cor-status-resolvido) ${stop3}% 100%)`;
-    }
+    const gradienteRosca = montarGradienteRosca([
+      { quantidade: contagemStatus.ABERTO, cor: "var(--cor-status-aberto)" },
+      {
+        quantidade: contagemStatus.EM_ANDAMENTO,
+        cor: "var(--cor-status-em-andamento)",
+      },
+      {
+        quantidade: contagemStatus.AGUARDANDO,
+        cor: "var(--cor-status-aguardando)",
+      },
+      {
+        quantidade: contagemStatus.RESOLVIDO,
+        cor: "var(--cor-status-resolvido)",
+      },
+    ]);
 
     // 4. Distribuição por Categoria (para o gráfico de barras)
     const todasCategorias = await prisma.categoria.findMany({
@@ -766,15 +959,7 @@ app.get("/relatorios", async (req, res) => {
     });
 
     // 5. Desempenho por Técnico
-    const tecnicos = await prisma.usuario.findMany({
-      where: {
-        ativo: true,
-        perfil: {
-          nome: { in: ["ADMIN", "TECNICO"] },
-        },
-      },
-      orderBy: { nome: "asc" },
-    });
+    const tecnicos = await buscarTecnicosAtivos();
 
     const desempenhoTecnicos = tecnicos.map((tec) => {
       const atribuidos = chamados.filter((c) => c.tecnicoId === tec.id);
@@ -804,22 +989,13 @@ app.get("/relatorios", async (req, res) => {
         tmaTec = h > 0 ? `${h}h ${m}m` : `${m}m`;
       }
 
+      // Mesma regra do SLA geral: só conta chamados cumpridos ou violados
       let slaCumpridoTec = 0;
       let totalSlaTec = 0;
       atribuidos.forEach((c) => {
-        if (c.slaVencimento) {
-          totalSlaTec++;
-          const limite = new Date(c.slaVencimento);
-          const dataVerificacao =
-            c.status === "RESOLVIDO" || c.status === "FECHADO"
-              ? c.resolvidoEm
-                ? new Date(c.resolvidoEm)
-                : new Date(c.atualizadoEm)
-              : agora;
-          if (dataVerificacao <= limite) {
-            slaCumpridoTec++;
-          }
-        }
+        const situacaoSla = avaliarSla(c, agora);
+        if (situacaoSla) totalSlaTec++;
+        if (situacaoSla === "cumprido") slaCumpridoTec++;
       });
 
       const slaPercentualTec =
@@ -873,7 +1049,7 @@ app.get("/relatorios", async (req, res) => {
 // ==========================================
 // PAINEL DE ADMINISTRAÇÃO (GET - CARREGA A TELA)
 // ==========================================
-app.get("/administracao", async (req, res) => {
+app.get("/administracao", requireRole("ADMIN"), async (req, res) => {
   try {
     const usuarios = await prisma.usuario.findMany({
       include: {
@@ -920,7 +1096,9 @@ app.get("/administracao", async (req, res) => {
 // =======================================================
 // CADASTRAR NOVO USUÁRIO PELO MODAL (POST - SALVA NO BANCO)
 // =======================================================
-app.post("/administracao/usuarios", async (req, res) => {
+// Só ADMIN: a mesma regra da tela de Administração. Sem isso, um técnico
+// conseguiria criar um usuário ADMIN mandando o formulário direto para esta rota.
+app.post("/administracao/usuarios", requireRole("ADMIN"), async (req, res) => {
   try {
     const { nome, email, perfilNome, cargo } = req.body;
 
@@ -971,7 +1149,7 @@ app.post("/administracao/usuarios", async (req, res) => {
     });
 
     console.log(
-      `Usuário ${novoUsuario.nome} (${novoUsuario.email}) cadastrado com sucesso no Neon!`,
+      `Usuário ${novoUsuario.nome} (${novoUsuario.email}) cadastrado com sucesso!`,
     );
     res.redirect("/administracao");
   } catch (error) {

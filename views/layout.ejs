@@ -81,16 +81,16 @@
         </button>
 
         <div class="perfil-usuario">
-          <% let nomeExibicao = 'Kauan Vitor'; let cargoExibicao =
-          'Administrador'; if (typeof usuarioLogado !== 'undefined' &&
-          usuarioLogado && usuarioLogado.nome) { nomeExibicao =
-          usuarioLogado.nome; if (usuarioLogado.perfil === 'TECNICO') {
-          cargoExibicao = 'Técnico'; } else if (usuarioLogado.perfil ===
-          'SOLICITANTE') { cargoExibicao = 'Solicitante'; } else { cargoExibicao
-          = 'Administrador'; } } const partes =
-          nomeExibicao.trim().split(/\s+/); const iniciaisTop = partes.length
-          === 1 ? partes[0].substring(0, 2).toUpperCase() : (partes[0][0] +
-          partes[partes.length - 1][0]).toUpperCase(); %>
+          <%
+            // Dados do usuário logado (todas as telas com layout exigem login)
+            const rotulosPerfil = { ADMIN: 'Administrador', TECNICO: 'Técnico', SOLICITANTE: 'Solicitante' };
+            const nomeExibicao = usuarioLogado ? usuarioLogado.nome : 'Visitante';
+            const cargoExibicao = usuarioLogado ? (rotulosPerfil[usuarioLogado.perfil] || usuarioLogado.perfil) : '';
+            const partes = nomeExibicao.trim().split(/\s+/);
+            const iniciaisTop = partes.length === 1
+              ? partes[0].substring(0, 2).toUpperCase()
+              : (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+          %>
           <div class="avatar"><%= iniciaisTop %></div>
           <div class="dados-usuario">
             <span class="nome"><%= nomeExibicao %></span>
@@ -319,7 +319,13 @@
     </aside>
 
     <!-- O CONTEÚDO DE CADA PÁGINA SERÁ INJETADO AQUI AUTOMATICAMENTE -->
-    <main class="content"><%- body %></main>
+    <main class="content">
+      <!-- Mensagem de erro enviada pelo servidor na URL (?erro=...) -->
+      <% if (mensagemErro) { %>
+      <div class="aviso-erro" role="alert"><%= mensagemErro %></div>
+      <% } %>
+      <%- body %>
+    </main>
 
     <!-- BOTÃO FLUTUANTE DE SUPORTE ONLINE (CANTO INFERIOR) -->
     <button

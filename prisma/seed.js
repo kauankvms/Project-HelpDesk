@@ -221,7 +221,6 @@ async function main() {
   });
 
   console.log("✅ Chamados de teste criados com sucesso.");
-  console.log("🚀 Seed concluído com sucesso!");
 
   // 6. Criar Artigos da Base de Conhecimento
   const artigosIniciais = [
@@ -279,6 +278,7 @@ async function main() {
   }
 
   console.log("✅ Artigos da Base de Conhecimento criados com sucesso.");
+  console.log("🚀 Seed concluído com sucesso!");
 }
 
 main()

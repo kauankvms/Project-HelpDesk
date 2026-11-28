@@ -24,21 +24,18 @@
     <label for="filtro-fila">Fila:</label>
     <select id="filtro-fila" name="fila">
       <option value="">Todas</option>
-      <option value="suporte-tecnico">Suporte Técnico</option>
-      <option value="infraestrutura">Infraestrutura</option>
-      <option value="recursos-humanos">Recursos Humanos</option>
-      <option value="financeiro">Financeiro</option>
+      <% filas.forEach(function(fila) { %>
+      <option value="<%= fila.id %>"><%= fila.nome %></option>
+      <% }); %>
     </select>
   </div>
   <div class="filtro">
     <label for="filtro-categoria">Categoria:</label>
     <select id="filtro-categoria" name="categoria">
       <option value="">Todas</option>
-      <option value="suporte-tecnico">Suporte Técnico</option>
-      <option value="infraestrutura">Infraestrutura</option>
-      <option value="software">Software</option>
-      <option value="acesso-permissoes">Acesso / Permissões</option>
-      <option value="outros">Outros</option>
+      <% categorias.forEach(function(categoria) { %>
+      <option value="<%= categoria.id %>"><%= categoria.nome %></option>
+      <% }); %>
     </select>
   </div>
   <div class="filtro">
@@ -55,10 +52,9 @@
     <label for="filtro-tecnico">Técnico:</label>
     <select id="filtro-tecnico" name="tecnico">
       <option value="">Todos</option>
-      <option value="kauan">Kauan Vitor</option>
-      <option value="joao">João</option>
-      <option value="maria">Maria</option>
-      <option value="pedro">Pedro</option>
+      <% tecnicos.forEach(function(tecnico) { %>
+      <option value="<%= tecnico.id %>"><%= tecnico.nome %></option>
+      <% }); %>
     </select>
   </div>
   <input

@@ -190,12 +190,8 @@
   height: 180px;
   border-radius: 50%;
   margin-left: 1rem;
-  background: conic-gradient(
-    var(--cor-status-aberto) 0% 32%,
-    var(--cor-status-em-andamento) 32% 58%,
-    var(--cor-status-aguardando) 58% 76%,
-    var(--cor-status-resolvido) 76% 100%
-  );
+  /* Cor neutra até o script aplicar o gradiente calculado no servidor (data-gradiente) */
+  background: #e2e8f0;
   flex-shrink: 0;
 }
 
@@ -249,6 +245,9 @@
 }
 .cor-resolvidos {
   background-color: var(--cor-status-resolvido);
+}
+.cor-fechados {
+  background-color: var(--cor-status-fechado);
 }
 
 /* =========================================================
