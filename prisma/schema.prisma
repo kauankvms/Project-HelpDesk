@@ -125,6 +125,7 @@ enum StatusChamado {
   AGUARDANDO
   RESOLVIDO
   FECHADO
+  CANCELADO // Descartado sem atendimento (duplicado, aberto por engano). Estado final
 }
 
 model Chamado {
@@ -148,7 +149,11 @@ model Chamado {
   categoria       Categoria?     @relation(fields: [categoriaId], references: [id])
 
   slaVencimento   DateTime?      @map("sla_vencimento")
+  primeiroAtendimentoEm DateTime? @map("primeiro_atendimento_em") // 1ª vez que foi para Em andamento
   resolvidoEm     DateTime?      @map("resolvido_em")
+  fechadoEm       DateTime?      @map("fechado_em")
+  canceladoEm     DateTime?      @map("cancelado_em")
+  qtdReaberturas  Int            @default(0) @map("qtd_reaberturas") // Vezes que o solicitante recusou a solução
 
   comentarios     Comentario[]
   historicos      Historico[]

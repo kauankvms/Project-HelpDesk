@@ -93,7 +93,12 @@
           <% } %>
         </div>
 
-        <!-- Formulário para Adicionar Comentário -->
+        <!-- Formulário para Adicionar Comentário (chamado encerrado é somente leitura) -->
+        <% if (chamadoEncerrado) { %>
+        <p class="aviso-somente-leitura">
+          Este chamado está <strong><%= statusChamado.texto.toLowerCase() %></strong> e não aceita novos comentários.
+        </p>
+        <% } else { %>
         <form
           id="form-novo-comentario"
           class="form-novo-comentario"
@@ -132,6 +137,7 @@
             </button>
           </div>
         </form>
+        <% } %>
       </div>
 
       <!-- CONTEÚDO DA ABA 2: HISTÓRICO DE AUDITORIA -->
@@ -165,47 +171,53 @@
 
   <!-- COLUNA LATERAL DE INFORMAÇÕES (DIREITA) -->
   <div class="coluna-lateral">
-    <!-- Card de Ações Rápidas (só para a equipe de atendimento) -->
-    <% if (usuarioEhEquipe) { %>
+    <!-- Card de Ações: só as mudanças de status que este usuário pode fazer agora
+         (lista "acoesStatus" calculada pela máquina de estados em lib/transicoes.js) -->
+    <% if (acoesStatus.length > 0) {
+         const acoesDiretas = acoesStatus.filter((acao) => !acao.texto);
+         const acoesComTexto = acoesStatus.filter((acao) => acao.texto);
+         const classeBotao = (acao) =>
+           acao.principal ? 'btn-resolver' : acao.perigo ? 'btn-perigo' : 'btn-aguardar'; %>
     <div class="card-detalhes card-acoes-atendimento">
-      <h3>Ações do Atendimento</h3>
+      <h3><%= usuarioEhEquipe ? 'Ações do Atendimento' : 'Ações' %></h3>
+
+      <!-- Ações de um clique -->
+      <% if (acoesDiretas.length > 0) { %>
       <form
         action="/chamado/<%= chamado.id %>/status"
         method="POST"
         class="botoes-acoes-chamado"
       >
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <% if (chamado.status !== 'RESOLVIDO') { %>
+        <% acoesDiretas.forEach(function(acao) { %>
         <button
           type="submit"
           name="novoStatus"
-          value="RESOLVIDO"
-          class="btn-acao-status btn-resolver"
+          value="<%= acao.para %>"
+          class="btn-acao-status <%= classeBotao(acao) %>"
         >
-          ✓ Resolver Chamado
+          <%= acao.rotulo %>
         </button>
-        <% } %>
-
-        <% if (chamado.status !== 'AGUARDANDO') { %>
-        <button
-          type="submit"
-          name="novoStatus"
-          value="AGUARDANDO"
-          class="btn-acao-status btn-aguardar"
-        >
-          Colocar em Espera
-        </button>
-        <% } else { %>
-        <button
-          type="submit"
-          name="novoStatus"
-          value="EM_ANDAMENTO"
-          class="btn-acao-status btn-aguardar"
-        >
-          Retomar Atendimento
-        </button>
-        <% } %>
+        <% }); %>
       </form>
+      <% } %>
+
+      <!-- Ações que pedem um texto antes de confirmar (solução ou justificativa) -->
+      <% acoesComTexto.forEach(function(acao) { %>
+      <details class="acao-com-texto">
+        <summary class="btn-acao-status <%= classeBotao(acao) %>"><%= acao.rotulo %></summary>
+        <form action="/chamado/<%= chamado.id %>/status" method="POST" class="form-acao-texto">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <input type="hidden" name="novoStatus" value="<%= acao.para %>" />
+          <label for="texto-<%= acao.para %>">
+            <%= acao.texto === 'solucao' ? 'Como o problema foi resolvido?' : 'Justificativa' %>
+          </label>
+          <textarea id="texto-<%= acao.para %>" name="texto" rows="3" required></textarea>
+          <span class="dica-acao">Fica registrado como resposta pública no chamado.</span>
+          <button type="submit" class="btn-confirmar-acao">Confirmar</button>
+        </form>
+      </details>
+      <% }); %>
     </div>
     <% } %>
 
@@ -225,7 +237,7 @@
 
       <div class="detalhe-item">
         <span class="detalhe-rotulo">Técnico Responsável</span>
-        <% if (!usuarioEhEquipe) { %>
+        <% if (!usuarioEhEquipe || chamadoEncerrado) { %>
         <span><%= chamado.tecnico ? chamado.tecnico.nome : 'Não atribuído' %></span>
         <% } else { %>
         <form

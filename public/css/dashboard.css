@@ -249,6 +249,9 @@
 .cor-fechados {
   background-color: var(--cor-status-fechado);
 }
+.cor-cancelados {
+  background-color: var(--cor-status-cancelado);
+}
 
 /* =========================================================
    CHAMADOS POR CATEGORIA

@@ -11,6 +11,11 @@ const expressLayouts = require("express-ejs-layouts");
 const path = require("path");
 const prisma = require("./lib/prisma");
 const formatadores = require("./lib/formatadores");
+const {
+  acoesDisponiveis,
+  validarTransicao,
+  ehEstadoFinal,
+} = require("./lib/transicoes");
 const bcrypt = require("bcryptjs");
 const session = require("express-session");
 
@@ -31,6 +36,7 @@ const NOMES_STATUS = {
   AGUARDANDO: "Aguardando",
   RESOLVIDO: "Resolvido",
   FECHADO: "Fechado",
+  CANCELADO: "Cancelado",
 };
 
 // Texto gravado no histórico quando alguém adiciona uma nota interna.
@@ -57,8 +63,9 @@ function ehDataValida(texto) {
 
 // Classifica o SLA de um chamado no momento "agora":
 // "cumprido" ou "violado" quando já dá para saber; null quando ainda está dentro do prazo.
+// Chamados cancelados não entram na conta do SLA.
 function avaliarSla(chamado, agora) {
-  if (!chamado.slaVencimento) return null;
+  if (!chamado.slaVencimento || chamado.status === "CANCELADO") return null;
   const limite = new Date(chamado.slaVencimento);
   const encerrado =
     chamado.status === "RESOLVIDO" || chamado.status === "FECHADO";
@@ -327,13 +334,15 @@ app.get("/dashboard", async (req, res) => {
       aguardando: quantidadeDoStatus("AGUARDANDO"),
       resolvidos: quantidadeDoStatus("RESOLVIDO"),
       fechados: quantidadeDoStatus("FECHADO"),
+      cancelados: quantidadeDoStatus("CANCELADO"),
     };
     kpis.total =
       kpis.abertos +
       kpis.emAndamento +
       kpis.aguardando +
       kpis.resolvidos +
-      kpis.fechados;
+      kpis.fechados +
+      kpis.cancelados;
 
     const gradienteRosca = montarGradienteRosca([
       { quantidade: kpis.abertos, cor: "var(--cor-status-aberto)" },
@@ -341,6 +350,7 @@ app.get("/dashboard", async (req, res) => {
       { quantidade: kpis.aguardando, cor: "var(--cor-status-aguardando)" },
       { quantidade: kpis.resolvidos, cor: "var(--cor-status-resolvido)" },
       { quantidade: kpis.fechados, cor: "var(--cor-status-fechado)" },
+      { quantidade: kpis.cancelados, cor: "var(--cor-status-cancelado)" },
     ]);
 
     // 2. Chamados agrupados por Categoria
@@ -616,6 +626,10 @@ app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
       chamado,
       tecnicos,
       usuarioEhEquipe,
+      // Só as mudanças de status que este usuário pode fazer agora (máquina de estados)
+      acoesStatus: acoesDisponiveis(chamado, req.session.usuario),
+      // Fechado e Cancelado são somente leitura: sem comentários nem reatribuição
+      chamadoEncerrado: ehEstadoFinal(chamado.status),
     });
   } catch (error) {
     console.error("Erro ao carregar detalhes do chamado:", error);
@@ -640,10 +654,15 @@ app.post("/chamado/:id/comentario", async (req, res) => {
 
     const chamadoExiste = await prisma.chamado.findUnique({
       where: { id: chamadoId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!chamadoExiste) {
       return res.redirect("/chamados?erro=Chamado não encontrado.");
+    }
+    if (ehEstadoFinal(chamadoExiste.status)) {
+      return res.redirect(
+        `/chamado/${chamadoId}?erro=Este chamado já foi encerrado e não aceita novos comentários.`,
+      );
     }
 
     // Pega o ID do usuário atualmente logado
@@ -705,6 +724,11 @@ app.post(
       if (!chamadoAtual) {
         return res.redirect("/chamados?erro=Chamado não encontrado.");
       }
+      if (ehEstadoFinal(chamadoAtual.status)) {
+        return res.redirect(
+          `/chamado/${chamadoId}?erro=Este chamado já foi encerrado e não pode ser reatribuído.`,
+        );
+      }
 
       // O técnico escolhido precisa existir, estar ativo e ser da equipe
       let nomeNovoTecnico = "Não atribuído";
@@ -762,73 +786,137 @@ app.post(
 // =======================================================
 // ROTA: ATUALIZAR STATUS DO CHAMADO (POST)
 // =======================================================
-app.post(
-  "/chamado/:id/status",
-  exigirPerfil(...PERFIS_EQUIPE),
-  async (req, res) => {
-    try {
-      const chamadoId = paraIdValido(req.params.id);
-      if (!chamadoId) {
-        return res.redirect("/chamados?erro=Chamado não encontrado.");
+// Quem pode fazer cada mudança é decidido pela máquina de estados (lib/transicoes.js):
+// equipe, admin e também o solicitante (cancelar, aceitar ou recusar a solução).
+// Prefixo do comentário público criado quando a transição pede um texto
+const PREFIXO_TEXTO_TRANSICAO = {
+  RESOLVIDO: "Solução",
+  CANCELADO: "Motivo do cancelamento",
+  EM_ANDAMENTO: "Motivo da recusa da solução", // única transição com texto que vai para Em andamento
+};
+
+app.post("/chamado/:id/status", async (req, res) => {
+  try {
+    const chamadoId = paraIdValido(req.params.id);
+    if (!chamadoId) {
+      return res.redirect("/chamados?erro=Chamado não encontrado.");
+    }
+
+    const { novoStatus } = req.body;
+    if (!NOMES_STATUS[novoStatus]) {
+      return res.redirect(`/chamado/${chamadoId}?erro=Status inválido.`);
+    }
+
+    const chamadoAtual = await prisma.chamado.findUnique({
+      where: { id: chamadoId },
+    });
+
+    if (!chamadoAtual) {
+      return res.redirect("/chamados?erro=Chamado não encontrado.");
+    }
+
+    // 1. A máquina de estados decide se esta pessoa pode fazer esta mudança agora
+    const usuario = req.session.usuario;
+    const validacao = validarTransicao(chamadoAtual, novoStatus, usuario);
+    if (!validacao.permitida) {
+      return res.redirect(
+        `/chamado/${chamadoId}?erro=${encodeURIComponent(validacao.motivo)}`,
+      );
+    }
+    const { transicao } = validacao;
+
+    // 2. Ações como Resolver, Cancelar e Recusar solução exigem um texto
+    const texto = typeof req.body.texto === "string" ? req.body.texto.trim() : "";
+    if (transicao.texto && !texto) {
+      const pedido =
+        transicao.texto === "solucao"
+          ? "Descreva como o problema foi resolvido."
+          : "Informe a justificativa.";
+      return res.redirect(
+        `/chamado/${chamadoId}?erro=${encodeURIComponent(pedido)}`,
+      );
+    }
+
+    // 3. Efeitos de cada transição (ver "Status do Chamado" no vault)
+    const agora = new Date();
+    const dadosAtualizados = { status: novoStatus };
+    const historicosExtras = [];
+
+    if (novoStatus === "EM_ANDAMENTO") {
+      if (!chamadoAtual.primeiroAtendimentoEm) {
+        dadosAtualizados.primeiroAtendimentoEm = agora;
       }
-
-      const { novoStatus } = req.body;
-      if (!NOMES_STATUS[novoStatus]) {
-        return res.redirect(`/chamado/${chamadoId}?erro=Status inválido.`);
+      // "Iniciar atendimento" sem responsável: quem iniciou assume o chamado
+      if (chamadoAtual.status === "ABERTO" && !chamadoAtual.tecnicoId) {
+        dadosAtualizados.tecnicoId = usuario.id;
+        historicosExtras.push({
+          acao: `${usuario.nome} assumiu o chamado`,
+          campo: "tecnico",
+          valorAntigo: "Não atribuído",
+          valorNovo: usuario.nome,
+        });
       }
-
-      const chamadoAtual = await prisma.chamado.findUnique({
-        where: { id: chamadoId },
-      });
-
-      if (!chamadoAtual) {
-        return res.redirect("/chamados?erro=Chamado não encontrado.");
-      }
-
-      const autorId = req.session.usuario.id;
-      const statusAntigoTexto =
-        NOMES_STATUS[chamadoAtual.status] || chamadoAtual.status;
-      const statusNovoTexto = NOMES_STATUS[novoStatus];
-
-      // Data de resolução:
-      // - RESOLVIDO grava a data agora;
-      // - FECHADO mantém a data em que foi resolvido (é ela que mede o SLA);
-      // - qualquer outro status significa que o chamado voltou ao atendimento, então ela é limpa.
-      const dadosAtualizados = { status: novoStatus };
-      if (novoStatus === "RESOLVIDO") {
-        dadosAtualizados.resolvidoEm = new Date();
-      } else if (novoStatus !== "FECHADO") {
+      // Solução recusada: volta ao atendimento e conta como reabertura
+      if (chamadoAtual.status === "RESOLVIDO") {
         dadosAtualizados.resolvidoEm = null;
+        dadosAtualizados.qtdReaberturas = { increment: 1 };
       }
+    }
+    if (novoStatus === "ABERTO") {
+      // "Devolver à fila": o chamado fica sem responsável
+      dadosAtualizados.tecnicoId = null;
+    }
+    if (novoStatus === "RESOLVIDO") dadosAtualizados.resolvidoEm = agora;
+    if (novoStatus === "FECHADO") dadosAtualizados.fechadoEm = agora;
+    if (novoStatus === "CANCELADO") dadosAtualizados.canceladoEm = agora;
 
-      // Atualiza o chamado e registra no histórico juntos (ou nenhum dos dois)
-      await prisma.$transaction([
-        prisma.chamado.update({
-          where: { id: chamadoId },
-          data: dadosAtualizados,
-        }),
+    // 4. Grava tudo junto (ou nada): chamado, histórico e o comentário com o texto
+    const statusAntigoTexto = NOMES_STATUS[chamadoAtual.status];
+    const statusNovoTexto = NOMES_STATUS[novoStatus];
+    const operacoes = [
+      prisma.chamado.update({
+        where: { id: chamadoId },
+        data: dadosAtualizados,
+      }),
+      prisma.historico.create({
+        data: {
+          acao: `Status alterado de ${statusAntigoTexto} para ${statusNovoTexto}`,
+          campo: "status",
+          valorAntigo: statusAntigoTexto,
+          valorNovo: statusNovoTexto,
+          chamadoId,
+          usuarioId: usuario.id,
+        },
+      }),
+      ...historicosExtras.map((historico) =>
         prisma.historico.create({
+          data: { ...historico, chamadoId, usuarioId: usuario.id },
+        }),
+      ),
+    ];
+    if (transicao.texto) {
+      operacoes.push(
+        prisma.comentario.create({
           data: {
-            acao: `Status alterado de ${statusAntigoTexto} para ${statusNovoTexto}`,
-            campo: "status",
-            valorAntigo: statusAntigoTexto,
-            valorNovo: statusNovoTexto,
+            conteudo: `${PREFIXO_TEXTO_TRANSICAO[novoStatus]}: ${texto}`,
+            ehInterno: false,
             chamadoId,
-            usuarioId: autorId,
+            autorId: usuario.id,
           },
         }),
-      ]);
-
-      console.log(
-        `🔄 Status do chamado #${chamadoId} alterado para: ${statusNovoTexto}`,
       );
-      res.redirect(`/chamado/${chamadoId}`);
-    } catch (error) {
-      console.error("Erro ao atualizar status:", error);
-      res.status(500).send("Erro interno ao atualizar status.");
     }
-  },
-);
+    await prisma.$transaction(operacoes);
+
+    console.log(
+      `🔄 Status do chamado #${chamadoId} alterado para: ${statusNovoTexto}`,
+    );
+    res.redirect(`/chamado/${chamadoId}`);
+  } catch (error) {
+    console.error("Erro ao atualizar status:", error);
+    res.status(500).send("Erro interno ao atualizar status.");
+  }
+});
 
 // Base de Conhecimento
 app.get("/base-conhecimento", async (req, res) => {
@@ -914,8 +1002,9 @@ app.get("/relatorios", exigirPerfil(...PERFIS_EQUIPE), async (req, res) => {
       dataFiltroFim.setHours(23, 59, 59, 999);
     }
 
-    // 1. Busca todos os chamados no intervalo selecionado
-    const whereChamados = {};
+    // 1. Busca os chamados do intervalo selecionado.
+    // Cancelados não entram nos indicadores (ver "Relatórios e Indicadores" no vault).
+    const whereChamados = { status: { not: "CANCELADO" } };
     if (dataFiltroInicio && dataFiltroFim) {
       whereChamados.criadoEm = {
         gte: dataFiltroInicio,

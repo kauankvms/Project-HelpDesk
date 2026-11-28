@@ -373,6 +373,76 @@
   background-color: var(--cor-cinza-fundo);
 }
 
+/* Ações destrutivas (Cancelar chamado, Recusar solução) */
+.btn-perigo {
+  background-color: transparent;
+  border: 1px solid var(--cor-texto-vermelho);
+  color: var(--cor-texto-vermelho);
+}
+
+.btn-perigo:hover {
+  background-color: color-mix(in srgb, var(--cor-texto-vermelho) 8%, transparent);
+}
+
+/* Ações que pedem texto: o botão (summary) abre o formulário logo abaixo */
+.acao-com-texto {
+  margin-top: 0.6rem;
+}
+
+.acao-com-texto > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  list-style: none; /* esconde o triângulo padrão do <details> */
+}
+
+.acao-com-texto > summary::-webkit-details-marker {
+  display: none;
+}
+
+.form-acao-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.form-acao-texto textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--cor-cinza-borda);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.dica-acao {
+  font-size: 0.75rem;
+  color: var(--cor-cinza-texto-secundario);
+}
+
+.btn-confirmar-acao {
+  align-self: flex-end;
+  padding: 0.45rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--cor-azul-principal);
+  color: var(--cor-branco);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aviso-somente-leitura {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background-color: var(--cor-cinza-fundo);
+  color: var(--cor-cinza-texto-secundario);
+  font-size: 0.85rem;
+}
+
 .detalhe-item {
   display: flex;
   justify-content: space-between;

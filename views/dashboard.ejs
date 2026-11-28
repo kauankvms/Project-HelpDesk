@@ -10,6 +10,7 @@
   const pctAguardando = percentual(kpis.aguardando);
   const pctResolvidos = percentual(kpis.resolvidos);
   const pctFechados = percentual(kpis.fechados);
+  const pctCancelados = percentual(kpis.cancelados);
   const primeiroNome = usuarioLogado ? usuarioLogado.nome.trim().split(/\s+/)[0] : '';
 %>
 
@@ -172,6 +173,14 @@
         <span class="valor"
           ><%= kpis.fechados %>
           (<%= pctFechados %>%)</span
+        >
+      </li>
+      <li>
+        <span class="ponto cor-cancelados"></span>
+        Cancelados
+        <span class="valor"
+          ><%= kpis.cancelados %>
+          (<%= pctCancelados %>%)</span
         >
       </li>
     </ul>

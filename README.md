@@ -33,9 +33,28 @@ Todas as rotas, exceto o login, exigem um usuário logado.
 |---|---|---|---|
 | Abrir chamado, comentar, ver a base de conhecimento | ✅ | ✅ | ✅ |
 | Ver e criar notas internas | ✅ | ✅ | |
-| Mudar status e atribuir técnico | ✅ | ✅ | |
+| Atribuir técnico | ✅ | ✅ | |
+| Mudar o status | ✅ qualquer chamado | Só os chamados em que é o responsável (ou ainda sem responsável) | Cancelar, aceitar ou recusar a solução dos próprios chamados |
 | Relatórios | ✅ | ✅ | |
 | Administração e cadastro de usuários | ✅ | | |
+
+### Ciclo de vida do chamado
+
+As mudanças de status seguem uma máquina de estados (`lib/transicoes.js`). A tela mostra só as ações que o usuário pode fazer, e o servidor recusa qualquer outra.
+
+```text
+ABERTO ──Iniciar atendimento──▶ EM_ANDAMENTO ──Resolver (com solução)──▶ RESOLVIDO ──Aceitar solução──▶ FECHADO
+  │  ▲                            │   ▲   │                                │
+  │  └──────Devolver à fila───────┘   │   └──Colocar em espera──▶ AGUARDANDO
+  │                                   └──────Recusar solução (com justificativa)──┘
+  └──Cancelar (com justificativa)──▶ CANCELADO   (também a partir de EM_ANDAMENTO e AGUARDANDO)
+```
+
+- **Iniciar atendimento** num chamado sem responsável atribui quem clicou.
+- **Resolver**, **Cancelar** e **Recusar solução** pedem um texto, que fica registrado como resposta pública.
+- **FECHADO** e **CANCELADO** são estados finais: o chamado vira somente leitura (sem comentários nem reatribuição).
+- Cada etapa grava sua data: `primeiro_atendimento_em`, `resolvido_em`, `fechado_em` e `cancelado_em`. Cada recusa da solução soma 1 em `qtd_reaberturas`.
+- Chamados cancelados não entram nos relatórios.
 
 ---
 
@@ -103,7 +122,8 @@ Project_HelpDesk/
 ├── server.js                  # Servidor Express: configuração, sessão e todas as rotas
 ├── lib/
 │   ├── prisma.js              # Instância única do PrismaClient
-│   └── formatadores.js        # Datas, iniciais e rótulos de status/prioridade/perfil usados pelas views
+│   ├── formatadores.js        # Datas, iniciais e rótulos de status/prioridade/perfil usados pelas views
+│   └── transicoes.js          # Máquina de estados do chamado: quem pode mudar para qual status
 ├── prisma/
 │   ├── schema.prisma          # Modelo de dados (tabelas, relações e enums)
 │   ├── migrations/            # Histórico de alterações do banco
@@ -147,7 +167,9 @@ Aparecem na tela marcados como **"em breve"** (desabilitados):
 Regras que ainda estão simplificadas:
 
 - Qualquer usuário logado vê **todos** os chamados (ainda não há filtro por solicitante ou fila).
-- O status pode ir de qualquer valor para qualquer outro (ainda não há máquina de estados).
+- "Aguardando" ainda não pede o motivo da espera, e o SLA não pausa nesse status.
+- A solução é registrada como comentário (ainda não é uma entidade própria), e não há fechamento automático.
+- Um chamado fechado não pode ser reaberto; se o problema voltar, abre-se um chamado novo.
 - O SLA é calculado em horas corridas, a partir das horas da categoria (não considera a prioridade nem o horário comercial).
 - A sessão fica na memória do servidor: reiniciar o servidor desloga todo mundo.
 - O logout é um link (`GET`), então não passa pela proteção CSRF.

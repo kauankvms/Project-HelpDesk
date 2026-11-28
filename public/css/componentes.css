@@ -250,6 +250,14 @@ tbody tr:hover {
     transparent
   );
 }
+.status-cancelado {
+  color: var(--cor-status-cancelado);
+  background-color: color-mix(
+    in srgb,
+    var(--cor-status-cancelado) 15%,
+    transparent
+  );
+}
 
 /* =========================================================
    PRIORIDADES
