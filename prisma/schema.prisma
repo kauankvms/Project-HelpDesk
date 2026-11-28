@@ -223,3 +223,20 @@ model Artigo {
 
   @@map("artigos")
 }
+
+// ----------------------------------------------------
+// 5. SESSÕES DE LOGIN
+// ----------------------------------------------------
+
+// Tabela usada pelo pacote connect-pg-simple para guardar as sessões do express-session
+// no banco (assim reiniciar o servidor não desloga ninguém). A estrutura segue o
+// node_modules/connect-pg-simple/table.sql. Fica no schema para o Prisma Migrate
+// conhecer a tabela; o código da aplicação não lê nem grava aqui diretamente.
+model Sessao {
+  sid    String   @id(map: "session_pkey") @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}

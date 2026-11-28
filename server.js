@@ -18,6 +18,8 @@ const {
 } = require("./lib/transicoes");
 const bcrypt = require("bcryptjs");
 const session = require("express-session");
+// Store que guarda as sessões na tabela "session" do PostgreSQL (migration sessoes_no_banco)
+const PgSessionStore = require("connect-pg-simple")(session);
 
 const app = express();
 const PORT = 3000;
@@ -139,8 +141,29 @@ if (!process.env.SESSION_SECRET) {
     "⚠️ SESSION_SECRET não definido no .env. Usando o segredo de desenvolvimento.",
   );
 }
+// Onde as sessões ficam guardadas:
+// - com DATABASE_URL (sempre, no uso normal): na tabela "session" do PostgreSQL,
+//   então reiniciar o servidor não desloga ninguém;
+// - sem DATABASE_URL (só nos testes com banco simulado): na memória do processo.
+let storeSessao;
+if (process.env.DATABASE_URL) {
+  storeSessao = new PgSessionStore({
+    conString: process.env.DATABASE_URL,
+    tableName: "session",
+    createTableIfMissing: false, // a tabela vem da migration, não é criada pelo pacote
+    pruneSessionInterval: 60 * 15, // a cada 15 minutos apaga as sessões expiradas
+    errorLog: (...detalhes) =>
+      console.error("Erro na store de sessões:", ...detalhes),
+  });
+} else {
+  console.warn(
+    "⚠️ DATABASE_URL não definido: as sessões ficam na memória (uso só em testes).",
+  );
+}
+
 app.use(
   session({
+    store: storeSessao, // undefined = memória (padrão do express-session)
     secret: process.env.SESSION_SECRET || "helpdesk-segredo-desenvolvimento",
     resave: false,
     saveUninitialized: false,

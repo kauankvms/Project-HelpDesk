@@ -62,7 +62,7 @@ ABERTO ──Iniciar atendimento──▶ EM_ANDAMENTO ──Resolver (com solu�
 
 ## Tecnologias
 
-- **Back-end:** Node.js, [Express 5](https://expressjs.com/), [express-session](https://github.com/expressjs/session) e [bcryptjs](https://github.com/dcodeIO/bcrypt.js).
+- **Back-end:** Node.js, [Express 5](https://expressjs.com/), [express-session](https://github.com/expressjs/session) (com as sessões no banco via connect-pg-simple) e [bcryptjs](https://github.com/dcodeIO/bcrypt.js).
 - **Banco de dados:** PostgreSQL (hospedado no [Neon](https://neon.tech/)) com o ORM [Prisma](https://www.prisma.io/).
 - **Telas:** [EJS](https://ejs.co/) com [express-ejs-layouts](https://github.com/Soarez/express-ejs-layouts) (um layout comum para todas as páginas).
 - **Front-end:** HTML semântico, CSS modular (variáveis em `:root`, Grid e Flexbox) e JavaScript puro (sem framework).
@@ -152,6 +152,7 @@ Project_HelpDesk/
 
 - Senhas guardadas com hash bcrypt; um novo ID de sessão é gerado a cada login (evita *session fixation*).
 - Cookie da sessão `httpOnly` e `sameSite: "lax"`.
+- Sessões guardadas no PostgreSQL (tabela `session`, pacote [connect-pg-simple](https://github.com/voxpelli/node-connect-pg-simple)): reiniciar o servidor não desloga ninguém, e as sessões expiradas (8 h) são apagadas a cada 15 minutos.
 - **Proteção CSRF:** cada sessão tem um token aleatório, enviado em todo formulário `POST` (campo escondido `_csrf`) e conferido pelo servidor. Se a sessão expirar com a página aberta, o envio é recusado com uma mensagem pedindo para tentar de novo.
 - Perfis conferidos no servidor em cada rota restrita (esconder um botão não basta).
 
@@ -173,6 +174,5 @@ Regras que ainda estão simplificadas:
 - A solução é registrada como comentário (ainda não é uma entidade própria), e não há fechamento automático.
 - Um chamado fechado não pode ser reaberto; se o problema voltar, abre-se um chamado novo.
 - O SLA é calculado em horas corridas, a partir das horas da categoria (não considera a prioridade nem o horário comercial).
-- A sessão fica na memória do servidor: reiniciar o servidor desloga todo mundo.
 - O logout é um link (`GET`), então não passa pela proteção CSRF.
 - Os perfis são fixos (Admin, Técnico e Solicitante).
