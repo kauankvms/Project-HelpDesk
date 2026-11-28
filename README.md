@@ -27,7 +27,7 @@ O projeto está em desenvolvimento. A lista do que já funciona e do que ainda e
 
 ### Perfis de acesso
 
-Todas as rotas, exceto o login, exigem um usuário logado.
+Todas as rotas, exceto o login, exigem um usuário logado. O **solicitante só vê os próprios chamados** (na listagem, no dashboard e no detalhe); abrir o chamado de outra pessoa pela URL dá "Chamado não encontrado".
 
 | Ação | Admin | Técnico | Solicitante |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Aparecem na tela marcados como **"em breve"** (desabilitados):
 
 Regras que ainda estão simplificadas:
 
-- Qualquer usuário logado vê **todos** os chamados (ainda não há filtro por solicitante ou fila).
+- O técnico vê **todos** os chamados (o filtro pelas filas dele virá com as permissões por perfil, na fase 2). O solicitante já vê só os próprios.
 - "Aguardando" ainda não pede o motivo da espera, e o SLA não pausa nesse status.
 - A solução é registrada como comentário (ainda não é uma entidade própria), e não há fechamento automático.
 - Um chamado fechado não pode ser reaberto; se o problema voltar, abre-se um chamado novo.

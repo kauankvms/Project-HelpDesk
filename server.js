@@ -47,6 +47,16 @@ function ehEquipe(usuario) {
   return Boolean(usuario) && PERFIS_EQUIPE.includes(usuario.perfil);
 }
 
+// Filtro (where do Prisma) com os chamados que o usuário pode ver.
+// Usado em TODA consulta de chamados que um solicitante alcança: listagem, dashboard,
+// detalhe, comentário e status. Ver "Visibilidade e Escopo" no vault.
+// - Solicitante: só os chamados que ele abriu.
+// - Equipe (admin e técnico): todos. O filtro por fila do técnico virá com o RBAC (fase 2).
+function filtroChamadosVisiveis(usuario) {
+  if (ehEquipe(usuario)) return {};
+  return { solicitanteId: usuario.id };
+}
+
 // Converte um valor vindo de formulário/URL em inteiro positivo, ou null se for inválido
 function paraIdValido(valor) {
   const numero = Number(valor);
@@ -319,9 +329,13 @@ function exigirPerfil(...roles) {
 // Dashboard
 app.get("/dashboard", async (req, res) => {
   try {
+    // Solicitante vê no dashboard só os números dos próprios chamados
+    const visiveis = filtroChamadosVisiveis(req.session.usuario);
+
     // 1. Contagens de KPIs por status (uma única consulta agrupada)
     const contagemPorStatus = await prisma.chamado.groupBy({
       by: ["status"],
+      where: visiveis,
       _count: { _all: true },
     });
     const quantidadeDoStatus = (status) =>
@@ -353,18 +367,19 @@ app.get("/dashboard", async (req, res) => {
       { quantidade: kpis.cancelados, cor: "var(--cor-status-cancelado)" },
     ]);
 
-    // 2. Chamados agrupados por Categoria
+    // 2. Chamados agrupados por Categoria (contando só os chamados visíveis)
     const categorias = await prisma.categoria.findMany({
       where: { ativo: true },
       include: {
         _count: {
-          select: { chamados: true },
+          select: { chamados: { where: visiveis } },
         },
       },
       orderBy: { nome: "asc" },
     });
     // 3. Últimos 5 chamados recentes
     const chamadosRecentes = await prisma.chamado.findMany({
+      where: visiveis,
       take: 5,
       orderBy: { criadoEm: "desc" },
       include: {
@@ -406,6 +421,8 @@ app.get("/dashboard", async (req, res) => {
 app.get("/chamados", async (req, res) => {
   try {
     const chamados = await prisma.chamado.findMany({
+      // Solicitante vê só os próprios chamados
+      where: filtroChamadosVisiveis(req.session.usuario),
       include: {
         solicitante: true,
         tecnico: true,
@@ -593,12 +610,17 @@ app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
 
     let chamado = null;
 
+    // Chamados que este usuário pode ver (solicitante: só os próprios)
+    const visiveis = filtroChamadosVisiveis(req.session.usuario);
+
     if (req.params.id !== undefined) {
-      // /chamado/:id — o chamado precisa existir; não abrimos outro no lugar
+      // /chamado/:id — o chamado precisa existir E ser visível para o usuário.
+      // Chamado de outra pessoa recebe a mesma mensagem de "não encontrado":
+      // assim o solicitante nem descobre se aquele número existe.
       const idChamado = paraIdValido(req.params.id);
       if (idChamado) {
-        chamado = await prisma.chamado.findUnique({
-          where: { id: idChamado },
+        chamado = await prisma.chamado.findFirst({
+          where: { id: idChamado, ...visiveis },
           include: includeChamado,
         });
       }
@@ -606,8 +628,9 @@ app.get(["/detalhes-chamado", "/chamado/:id"], async (req, res) => {
         return res.redirect("/chamados?erro=Chamado não encontrado.");
       }
     } else {
-      // /detalhes-chamado (rota antiga, sem ID): abre o chamado criado mais recentemente
+      // /detalhes-chamado (rota antiga, sem ID): abre o chamado visível criado mais recentemente
       chamado = await prisma.chamado.findFirst({
+        where: visiveis,
         orderBy: { criadoEm: "desc" },
         include: includeChamado,
       });
@@ -652,8 +675,9 @@ app.post("/chamado/:id/comentario", async (req, res) => {
       return res.redirect(`/chamado/${chamadoId}`);
     }
 
-    const chamadoExiste = await prisma.chamado.findUnique({
-      where: { id: chamadoId },
+    // Só comenta em chamado que pode ver (solicitante: só nos próprios)
+    const chamadoExiste = await prisma.chamado.findFirst({
+      where: { id: chamadoId, ...filtroChamadosVisiveis(req.session.usuario) },
       select: { id: true, status: true },
     });
     if (!chamadoExiste) {
@@ -807,8 +831,9 @@ app.post("/chamado/:id/status", async (req, res) => {
       return res.redirect(`/chamado/${chamadoId}?erro=Status inválido.`);
     }
 
-    const chamadoAtual = await prisma.chamado.findUnique({
-      where: { id: chamadoId },
+    // Chamado de outra pessoa é tratado como inexistente para o solicitante
+    const chamadoAtual = await prisma.chamado.findFirst({
+      where: { id: chamadoId, ...filtroChamadosVisiveis(req.session.usuario) },
     });
 
     if (!chamadoAtual) {
