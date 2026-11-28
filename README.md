@@ -55,6 +55,8 @@ ABERTO ──Iniciar atendimento──▶ EM_ANDAMENTO ──Resolver (com solu�
 - **FECHADO** e **CANCELADO** são estados finais: o chamado vira somente leitura (sem comentários nem reatribuição).
 - Cada etapa grava sua data: `primeiro_atendimento_em`, `resolvido_em`, `fechado_em` e `cancelado_em`. Cada recusa da solução soma 1 em `qtd_reaberturas`.
 - Chamados cancelados não entram nos relatórios.
+- Todo chamado tem **fila e categoria** (obrigatórias também no banco).
+- Chamados nunca são apagados (para descartar, use Cancelar). O banco também recusa apagar o histórico e os comentários de um chamado, ou uma fila ou categoria que tenha chamados.
 
 ---
 

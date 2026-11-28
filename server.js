@@ -498,15 +498,13 @@ app.post("/novo-chamado", async (req, res) => {
     const tituloLimpo = typeof titulo === "string" ? titulo.trim() : "";
     const descricaoLimpa = typeof descricao === "string" ? descricao.trim() : "";
     const idCategoria = paraIdValido(categoriaId);
-    const idFila = filaId ? paraIdValido(filaId) : null;
+    const idFila = paraIdValido(filaId);
 
-    if (!tituloLimpo || !descricaoLimpa || !idCategoria) {
+    // Fila e categoria são obrigatórias também no banco (migration integridade_chamados)
+    if (!tituloLimpo || !descricaoLimpa || !idCategoria || !idFila) {
       return res.redirect(
-        "/novo-chamado?erro=Preencha o título, a descrição e a categoria.",
+        "/novo-chamado?erro=Preencha o título, a descrição, a fila e a categoria.",
       );
-    }
-    if (filaId && !idFila) {
-      return res.redirect("/novo-chamado?erro=Fila de atendimento inválida.");
     }
 
     // Mapeia os valores do HTML ("alta", "critica", etc.) para o Enum do PostgreSQL
@@ -519,20 +517,18 @@ app.post("/novo-chamado", async (req, res) => {
     const prioridadeValida =
       mapaPrioridade[prioridade?.toLowerCase()] || "MEDIA";
 
-    // 2. Confere se a categoria (e a fila, se informada) existem e estão ativas
+    // 2. Confere se a categoria e a fila existem e estão ativas
     const categoria = await prisma.categoria.findFirst({
       where: { id: idCategoria, ativo: true },
     });
     if (!categoria) {
       return res.redirect("/novo-chamado?erro=Categoria inválida.");
     }
-    if (idFila) {
-      const fila = await prisma.fila.findFirst({
-        where: { id: idFila, ativo: true },
-      });
-      if (!fila) {
-        return res.redirect("/novo-chamado?erro=Fila de atendimento inválida.");
-      }
+    const fila = await prisma.fila.findFirst({
+      where: { id: idFila, ativo: true },
+    });
+    if (!fila) {
+      return res.redirect("/novo-chamado?erro=Fila de atendimento inválida.");
     }
 
     // 3. O prazo de SLA vem das horas definidas na categoria (horas corridas)

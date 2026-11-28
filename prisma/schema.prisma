@@ -142,11 +142,12 @@ model Chamado {
   tecnicoId       Int?           @map("tecnico_id")
   tecnico         Usuario?       @relation("TecnicoChamados", fields: [tecnicoId], references: [id])
 
-  filaId          Int?           @map("fila_id")
-  fila            Fila?          @relation(fields: [filaId], references: [id])
+  // Todo chamado tem fila e categoria (ver "Chamado" no vault)
+  filaId          Int            @map("fila_id")
+  fila            Fila           @relation(fields: [filaId], references: [id])
 
-  categoriaId     Int?           @map("categoria_id")
-  categoria       Categoria?     @relation(fields: [categoriaId], references: [id])
+  categoriaId     Int            @map("categoria_id")
+  categoria       Categoria      @relation(fields: [categoriaId], references: [id])
 
   slaVencimento   DateTime?      @map("sla_vencimento")
   primeiroAtendimentoEm DateTime? @map("primeiro_atendimento_em") // 1ª vez que foi para Em andamento
@@ -169,8 +170,9 @@ model Comentario {
   conteudo    String
   ehInterno   Boolean  @default(false) @map("eh_interno") // Nota interna para técnicos
 
+  // Restrict: o banco recusa apagar um chamado que tem comentários (decisão D09: chamados não são apagados)
   chamadoId   Int      @map("chamado_id")
-  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Cascade)
+  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
 
   autorId     Int      @map("autor_id")
   autor       Usuario  @relation(fields: [autorId], references: [id])
@@ -187,8 +189,9 @@ model Historico {
   valorAntigo String?  @map("valor_antigo")
   valorNovo   String?  @map("valor_novo")
 
+  // Restrict: o histórico é a trilha de auditoria e nunca some junto com o chamado (decisão D09)
   chamadoId   Int      @map("chamado_id")
-  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Cascade)
+  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
 
   usuarioId   Int?     @map("usuario_id")
   usuario     Usuario? @relation(fields: [usuarioId], references: [id])
