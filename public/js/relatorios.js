@@ -23,7 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 2. Filtros de Período (Hoje, Esta Semana, Este Mês)
+  // 2. Filtros de Período (Hoje, Últimos 7 dias, Este Mês)
   const botoesPeriodo = document.querySelectorAll(".btn-periodo");
   botoesPeriodo.forEach((btn) => {
     btn.addEventListener("click", () => {

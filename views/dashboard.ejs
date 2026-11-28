@@ -1,18 +1,17 @@
 <!-- CSS específico do Dashboard -->
 <link rel="stylesheet" href="/css/dashboard.css" />
 
-<% function formatarData(data) { if (!data) return "-"; const d = new
-Date(data); const dia = String(d.getDate()).padStart(2, '0'); const mes =
-String(d.getMonth() + 1).padStart(2, '0'); const ano = d.getFullYear(); const
-hora = String(d.getHours()).padStart(2, '0'); const min =
-String(d.getMinutes()).padStart(2, '0'); return `${dia}/${mes}/${ano}
-${hora}:${min}`; } const total = kpis.total || 0; const pctAbertos = total > 0 ?
-Math.round((kpis.abertos / total) * 100) : 0; const pctAndamento = total > 0 ?
-Math.round((kpis.emAndamento / total) * 100) : 0; const pctAguardando = total >
-0 ? Math.round((kpis.aguardando / total) * 100) : 0; const pctResolvidos = total
-> 0 ? Math.round((kpis.resolvidos / total) * 100) : 0; const pctFechados = total
-> 0 ? Math.round((kpis.fechados / total) * 100) : 0; const primeiroNome =
-usuarioLogado ? usuarioLogado.nome.trim().split(/\s+/)[0] : ''; %>
+<%
+  // Percentual de cada status sobre o total de chamados
+  const total = kpis.total || 0;
+  const percentual = (quantidade) => (total > 0 ? Math.round((quantidade / total) * 100) : 0);
+  const pctAbertos = percentual(kpis.abertos);
+  const pctAndamento = percentual(kpis.emAndamento);
+  const pctAguardando = percentual(kpis.aguardando);
+  const pctResolvidos = percentual(kpis.resolvidos);
+  const pctFechados = percentual(kpis.fechados);
+  const primeiroNome = usuarioLogado ? usuarioLogado.nome.trim().split(/\s+/)[0] : '';
+%>
 
 <!-- Saudação e informações de data/hora dinâmicas -->
 <div class="saudacao">
@@ -300,37 +299,19 @@ usuarioLogado ? usuarioLogado.nome.trim().split(/\s+/)[0] : ''; %>
         </thead>
         <tbody>
           <% if (chamadosRecentes && chamadosRecentes.length > 0) { %>
-          <% chamadosRecentes.forEach(function(c) { %>
+          <% chamadosRecentes.forEach(function(chamado) {
+               const status = infoStatus(chamado.status);
+               const prioridade = infoPrioridade(chamado.prioridade); %>
           <tr>
-            <td><a href="/chamado/<%= c.id %>">#<%= c.numero %></a></td>
-            <td><%= c.titulo %></td>
-            <td><%= c.solicitante ? c.solicitante.nome : 'Não informado' %></td>
-            <td><%= c.fila ? c.fila.nome : 'Sem fila' %></td>
+            <td><a href="/chamado/<%= chamado.id %>">#<%= chamado.numero %></a></td>
+            <td><%= chamado.titulo %></td>
+            <td><%= chamado.solicitante ? chamado.solicitante.nome : 'Não informado' %></td>
+            <td><%= chamado.fila ? chamado.fila.nome : 'Sem fila' %></td>
+            <td><span class="badge <%= status.classe %>"><%= status.texto %></span></td>
             <td>
-              <% if (c.status === 'EM_ANDAMENTO') { %>
-              <span class="badge status-andamento">Em Andamento</span>
-              <% } else if (c.status === 'AGUARDANDO') { %>
-              <span class="badge status-aguardando">Aguardando</span>
-              <% } else if (c.status === 'RESOLVIDO') { %>
-              <span class="badge status-resolvido">Resolvido</span>
-              <% } else if (c.status === 'FECHADO') { %>
-              <span class="badge status-fechado">Fechado</span>
-              <% } else { %>
-              <span class="badge status-aberto">Aberto</span>
-              <% } %>
+              <span class="prioridade <%= prioridade.classe %>"><%= prioridade.texto %></span>
             </td>
-            <td>
-              <% if (c.prioridade === 'BAIXA') { %>
-              <span class="prioridade prioridade-baixa">Baixa</span>
-              <% } else if (c.prioridade === 'ALTA') { %>
-              <span class="prioridade prioridade-alta">Alta</span>
-              <% } else if (c.prioridade === 'CRITICA') { %>
-              <span class="prioridade prioridade-critica">Crítica</span>
-              <% } else { %>
-              <span class="prioridade prioridade-media">Média</span>
-              <% } %>
-            </td>
-            <td><%= formatarData(c.atualizadoEm) %></td>
+            <td><%= formatarDataHora(chamado.atualizadoEm) %></td>
           </tr>
           <% }); %>
           <% } else { %>

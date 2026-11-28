@@ -1,45 +1,13 @@
 <!-- CSS específico da página de Detalhes do Chamado -->
 <link rel="stylesheet" href="/css/detalhes-chamado.css" />
 
-<% 
-  // Função auxiliar de data (DD/MM/AAAA às HH:mm)
-  function formatarData(data) {
-    if (!data) return "-";
-    const d = new Date(data);
-    const dia = String(d.getDate()).padStart(2, '0');
-    const mes = String(d.getMonth() + 1).padStart(2, '0');
-    const ano = d.getFullYear();
-    const hora = String(d.getHours()).padStart(2, '0');
-    const min = String(d.getMinutes()).padStart(2, '0');
-    return `${dia}/${mes}/${ano} às ${hora}:${min}`;
-  }
+<%
+  // Rótulos e funções vêm de lib/formatadores.js (app.locals)
+  const statusChamado = infoStatus(chamado.status);
+  const prioridadeChamado = infoPrioridade(chamado.prioridade);
 
-  // Função auxiliar para extrair as 2 letras das iniciais do avatar
-  function obterIniciais(nome) {
-    if (!nome) return "--";
-    const partes = nome.trim().split(/\s+/);
-    if (partes.length === 1) return partes[0].substring(0, 2).toUpperCase();
-    return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-  }
-
-  // Mapeamento de Status
-  const statusMap = {
-    ABERTO: { classe: 'status-aberto', texto: 'Aberto' },
-    EM_ANDAMENTO: { classe: 'status-andamento', texto: 'Em Andamento' },
-    AGUARDANDO: { classe: 'status-aguardando', texto: 'Aguardando' },
-    RESOLVIDO: { classe: 'status-resolvido', texto: 'Resolvido' },
-    FECHADO: { classe: 'status-fechado', texto: 'Fechado' }
-  };
-  const sInfo = statusMap[chamado.status] || { classe: 'status-aberto', texto: chamado.status };
-
-  // Mapeamento de Prioridade
-  const prioMap = {
-    BAIXA: { classe: 'prioridade-baixa', texto: 'Baixa' },
-    MEDIA: { classe: 'prioridade-media', texto: 'Média' },
-    ALTA: { classe: 'prioridade-alta', texto: 'Alta' },
-    CRITICA: { classe: 'prioridade-critica', texto: 'Crítica' }
-  };
-  const pInfo = prioMap[chamado.prioridade] || { classe: 'prioridade-media', texto: chamado.prioridade };
+  // Nesta tela as datas aparecem como "27/11/2026 às 14:05"
+  const formatarDataDetalhe = (data) => formatarDataHora(data, ' às ');
 
   const qtdComentarios = (chamado.comentarios && chamado.comentarios.length) || 0;
   const qtdHistoricos = (chamado.historicos && chamado.historicos.length) || 0;
@@ -54,12 +22,12 @@
     <div class="titulo-com-badge">
       <h1><%= chamado.titulo %></h1>
       <span class="codigo-chamado">#<%= chamado.numero %></span>
-      <span class="badge <%= sInfo.classe %>" id="badge-status-topo"
-        ><%= sInfo.texto %></span
+      <span class="badge <%= statusChamado.classe %>" id="badge-status-topo"
+        ><%= statusChamado.texto %></span
       >
     </div>
     <p class="subtitulo">
-      Aberto em <%= formatarData(chamado.criadoEm) %> por <%=
+      Aberto em <%= formatarDataDetalhe(chamado.criadoEm) %> por <%=
       chamado.solicitante ? chamado.solicitante.nome : 'Solicitante' %>
     </p>
   </div>
@@ -106,7 +74,7 @@
                 <% if (com.ehInterno) { %>
                 <span class="badge-tipo-nota">Nota Interna</span>
                 <% } %>
-                <span class="data"><%= formatarData(com.criadoEm) %></span>
+                <span class="data"><%= formatarDataDetalhe(com.criadoEm) %></span>
               </div>
               <div class="comentario-texto"><%= com.conteudo %></div>
             </div>
@@ -179,7 +147,7 @@
                 <% } %>
               </span>
               <span class="historico-data"
-                ><%= formatarData(hist.criadoEm) %></span
+                ><%= formatarDataDetalhe(hist.criadoEm) %></span
               >
             </div>
           </li>
@@ -244,13 +212,13 @@
       <h3>Informações do Chamado</h3>
       <div class="detalhe-item">
         <span class="detalhe-rotulo">Status</span>
-        <span class="badge <%= sInfo.classe %>" id="badge-status-lateral"
-          ><%= sInfo.texto %></span
+        <span class="badge <%= statusChamado.classe %>" id="badge-status-lateral"
+          ><%= statusChamado.texto %></span
         >
       </div>
       <div class="detalhe-item">
         <span class="detalhe-rotulo">Prioridade</span>
-        <span class="prioridade <%= pInfo.classe %>"><%= pInfo.texto %></span>
+        <span class="prioridade <%= prioridadeChamado.classe %>"><%= prioridadeChamado.texto %></span>
       </div>
 
       <div class="detalhe-item">
@@ -326,7 +294,7 @@
           <span>Prazo SLA</span>
           <span class="sla-badge-tempo">
             <%= chamado.slaVencimento ? 'Até ' +
-            formatarData(chamado.slaVencimento) : 'Sem SLA definido' %>
+            formatarDataDetalhe(chamado.slaVencimento) : 'Sem SLA definido' %>
           </span>
         </div>
       </div>

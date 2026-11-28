@@ -21,7 +21,7 @@
       class="btn-periodo <%= periodoAtivo === 'semana' ? 'ativo' : '' %>"
       data-periodo="semana"
     >
-      Esta Semana
+      Últimos 7 dias
     </button>
     <button
       type="button"
@@ -104,7 +104,7 @@
     </div>
     <div class="kpi-info">
       <span class="kpi-rotulo">Tempo Médio de Resolução</span>
-      <span class="kpi-valor" id="kpi-tma"><%= kpis.tma %></span>
+      <span class="kpi-valor" id="kpi-tmr"><%= kpis.tmr %></span>
     </div>
   </div>
 
@@ -249,7 +249,7 @@
           <td><%= tec.totalAtribuidos %></td>
           <td><%= tec.totalResolvidos %></td>
           <td><%= tec.totalAberto %></td>
-          <td><%= tec.tma %></td>
+          <td><%= tec.tmr %></td>
           <td>
             <div class="sla-inline">
               <div class="barra-fundo">
@@ -258,7 +258,7 @@
                   data-sla="<%= tec.sla %>"
                 ></div>
               </div>
-              <span><%= tec.sla %>%</span>
+              <span><%= tec.sla === null ? '—' : tec.sla + '%' %></span>
             </div>
           </td>
         </tr>

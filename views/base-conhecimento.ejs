@@ -32,9 +32,7 @@
     Todos os artigos
   </button>
   <% if (categorias && categorias.length > 0) { %>
-  <% categorias.forEach(function(cat) { 
-         const catSlug = cat.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '-');
-    %>
+  <% categorias.forEach(function(cat) { const catSlug = criarSlug(cat.nome); %>
   <button type="button" class="pill-categoria" data-categoria="<%= catSlug %>">
     <%= cat.nome %>
   </button>
@@ -51,14 +49,10 @@
 <!-- Grid de Cards de Artigos -->
 <div class="grid-artigos" id="grid-artigos">
   <% if (artigos && artigos.length > 0) { %>
-  <% artigos.forEach(function(art) { 
+  <% artigos.forEach(function(art) {
          const catNome = art.categoria ? art.categoria.nome : 'Geral';
-         const catSlug = catNome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '-');
-         const d = new Date(art.criadoEm);
-         const dia = String(d.getDate()).padStart(2, '0');
-         const mes = String(d.getMonth() + 1).padStart(2, '0');
-         const ano = d.getFullYear();
-         const dataFmt = `${dia}/${mes}/${ano}`;
+         const catSlug = criarSlug(catNome);
+         const dataFmt = formatarData(art.criadoEm);
     %>
   <article
     class="card-artigo"

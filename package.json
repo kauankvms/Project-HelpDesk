@@ -1,7 +1,7 @@
 {
   "name": "project_helpdesk",
   "version": "1.0.0",
-  "description": "> Sistema web de Help Desk e Gestão de Chamados de TI, desenvolvido com foco em boas práticas de arquitetura front-end, semântica, responsividade e código limpo.",
+  "description": "Sistema web de Help Desk e Gestão de Chamados de TI (ITSM) com Node.js, Express, EJS e PostgreSQL/Prisma.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

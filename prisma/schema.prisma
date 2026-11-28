@@ -177,7 +177,7 @@ model Comentario {
 
 model Historico {
   id          Int      @id @default(autoincrement())
-  acao        String   // Ex: "Status alterado de NOVO para EM_ATENDIMENTO"
+  acao        String   // Ex: "Status alterado de Aberto para Em andamento"
   campo       String?  // Ex: "status", "tecnico_id"
   valorAntigo String?  @map("valor_antigo")
   valorNovo   String?  @map("valor_novo")

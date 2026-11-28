@@ -3,50 +3,25 @@
 // =========================================================
 
 document.addEventListener("DOMContentLoaded", () => {
-  // 1. Controle de Abas
-  const botoesAbas = document.querySelectorAll(".btn-aba");
-  const conteudosAbas = document.querySelectorAll(".conteudo-aba");
-
-  botoesAbas.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const abaAlvo = btn.dataset.aba;
-
-      botoesAbas.forEach((b) => b.classList.remove("ativo"));
-      conteudosAbas.forEach((c) => c.classList.remove("ativo"));
-
-      btn.classList.add("ativo");
-      const conteudoAlvo = document.getElementById(`aba-${abaAlvo}`);
-      if (conteudoAlvo) {
-        conteudoAlvo.classList.add("ativo");
-      }
-    });
-  });
+  // 1. Controle de Abas (função em utils.js)
+  ativarAbas();
 
   // 2. Filtros de Usuários (Busca e Perfil)
   const inputBusca = document.getElementById("busca-usuario");
   const selectPerfil = document.getElementById("filtro-perfil-admin");
   const linhasUsuarios = document.querySelectorAll("#tabela-usuarios tbody tr");
 
-  function normalizar(texto) {
-    return texto
-      ? texto
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .trim()
-      : "";
-  }
 
   function filtrarUsuarios() {
-    const termo = normalizar(inputBusca ? inputBusca.value : "");
+    const termo = normalizarTexto(inputBusca ? inputBusca.value : "");
     const perfilFiltro = selectPerfil ? selectPerfil.value : "";
 
     linhasUsuarios.forEach((linha) => {
       const colunas = linha.querySelectorAll("td");
       if (colunas.length < 3) return;
 
-      const nome = normalizar(colunas[0].textContent);
-      const email = normalizar(colunas[1].textContent);
+      const nome = normalizarTexto(colunas[0].textContent);
+      const email = normalizarTexto(colunas[1].textContent);
       const perfil = colunas[2].textContent.trim();
 
       const bateBusca = !termo || nome.includes(termo) || email.includes(termo);

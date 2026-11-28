@@ -163,7 +163,7 @@ async function main() {
       titulo: "Falha de conexão com a impressora do 2º andar",
       descricao: "A impressora do setor financeiro parou de responder na rede.",
       prioridade: "ALTA",
-      status: "EM_ANDAMENTO", // Status oficial da modelagem
+      status: "EM_ANDAMENTO",
       solicitanteId: solicitante.id,
       tecnicoId: tecnico.id,
       filaId: filaN1.id,
@@ -202,7 +202,7 @@ async function main() {
       descricao:
         "Preciso de liberação de leitura na pasta compartilhada de contratos.",
       prioridade: "MEDIA",
-      status: "ABERTO", // Status oficial da modelagem
+      status: "ABERTO",
       solicitanteId: solicitante.id,
       filaId: filaN1.id,
       categoriaId: catAcessos.id,

@@ -3,8 +3,7 @@
 // =========================================================
 
 document.addEventListener("DOMContentLoaded", () => {
-  const form = document.getElementById("form-novo-chamado");
-  const selectPrioridade = document.getElementById("prioridade");
+  const selectCategoria = document.getElementById("categoria");
   const slaTempo = document.getElementById("sla-tempo");
 
   const inputAnexos = document.getElementById("input-anexos");
@@ -13,17 +12,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let arquivosSelecionados = [];
 
-  // 1. Atualizar Previsão de SLA com base na Prioridade
-  const tabelaSLA = {
-    baixa: "24 horas úteis",
-    media: "8 horas úteis",
-    alta: "4 horas úteis",
-    critica: "1 hora (Atendimento imediato)",
-  };
-
-  selectPrioridade.addEventListener("change", (e) => {
-    const prioridade = e.target.value;
-    slaTempo.textContent = tabelaSLA[prioridade] || "8 horas úteis";
+  // 1. Previsão de SLA: o servidor calcula o prazo pelas horas da categoria (data-sla)
+  selectCategoria.addEventListener("change", () => {
+    const opcao = selectCategoria.options[selectCategoria.selectedIndex];
+    const horas = Number(opcao?.dataset.sla);
+    slaTempo.textContent = horas
+      ? `${horas} ${horas === 1 ? "hora" : "horas"}`
+      : "Selecione uma categoria";
   });
 
   // 2. Manipulação de Anexos

@@ -32,48 +32,38 @@ document.addEventListener("DOMContentLoaded", () => {
   let paginaAtual = 1;
   let linhasFiltradas = [...todasLinhas];
 
-  //Função Auxiliar para ignorar acentos e letras maiúsculas/minúsculas
-  function normalizar(texto) {
-    return texto
-      ? texto
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .trim()
-      : "";
-  }
 
   // Aplica todos os filtros simultaneamente
   function aplicarFiltros() {
-    const statusFiltro = normalizar(
+    const statusFiltro = normalizarTexto(
       filtroStatus.options[filtroStatus.selectedIndex]?.text || "",
     );
-    const filaFiltro = normalizar(
+    const filaFiltro = normalizarTexto(
       filtroFila.options[filtroFila.selectedIndex]?.text || "",
     );
-    const categoriaFiltro = normalizar(
+    const categoriaFiltro = normalizarTexto(
       filtroCategoria.options[filtroCategoria.selectedIndex]?.text || "",
     );
-    const prioridadeFiltro = normalizar(
+    const prioridadeFiltro = normalizarTexto(
       filtroPrioridade.options[filtroPrioridade.selectedIndex]?.text || "",
     );
-    const tecnicoFiltro = normalizar(
+    const tecnicoFiltro = normalizarTexto(
       filtroTecnico.options[filtroTecnico.selectedIndex]?.text || "",
     );
-    const termoBusca = normalizar(inputBusca.value);
+    const termoBusca = normalizarTexto(inputBusca.value);
 
     linhasFiltradas = todasLinhas.filter((linha) => {
       const colunas = linha.querySelectorAll("td");
       if (colunas.length < 6) return false; // Ignora linhas que não têm colunas suficientes
 
-      const id = normalizar(colunas[0].textContent);
-      const titulo = normalizar(colunas[1].textContent);
-      const solicitante = normalizar(colunas[2].textContent);
-      const tecnico = normalizar(colunas[3].textContent);
-      const fila = normalizar(colunas[4].textContent);
-      const categoria = normalizar(colunas[5].textContent);
-      const status = normalizar(colunas[6].textContent);
-      const prioridade = normalizar(colunas[7].textContent);
+      const id = normalizarTexto(colunas[0].textContent);
+      const titulo = normalizarTexto(colunas[1].textContent);
+      const solicitante = normalizarTexto(colunas[2].textContent);
+      const tecnico = normalizarTexto(colunas[3].textContent);
+      const fila = normalizarTexto(colunas[4].textContent);
+      const categoria = normalizarTexto(colunas[5].textContent);
+      const status = normalizarTexto(colunas[6].textContent);
+      const prioridade = normalizarTexto(colunas[7].textContent);
 
       // Verificação de cada critério (se estiver vazio ou "todos/todas", aceita qualquer)
       const bateStatus = !filtroStatus.value || status === statusFiltro;

@@ -12,28 +12,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let categoriaAtiva = "todos";
 
-  // Normaliza texto para comparações (sem acento e minúsculo)
-  function normalizar(texto) {
-    return texto
-      ? texto
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .trim()
-      : "";
-  }
 
   function filtrar() {
-    const busca = normalizar(inputBusca.value);
+    const busca = normalizarTexto(inputBusca.value);
     let visiveis = 0;
 
     todosOsCards.forEach((card) => {
-      const titulo = normalizar(card.dataset.titulo);
-      const categoriaSlug = normalizar(card.dataset.categoria);
-      const categoriaNome = normalizar(
+      const titulo = normalizarTexto(card.dataset.titulo);
+      const categoriaSlug = normalizarTexto(card.dataset.categoria);
+      const categoriaNome = normalizarTexto(
         card.querySelector(".pill-label")?.textContent || "",
       );
-      const descricao = normalizar(
+      const descricao = normalizarTexto(
         card.querySelector(".card-artigo-corpo p")?.textContent || "",
       );
 

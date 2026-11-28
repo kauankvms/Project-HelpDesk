@@ -1,14 +1,6 @@
 <!-- CSS específico do Painel de Administração -->
 <link rel="stylesheet" href="/css/administracao.css" />
 
-<% 
-  function obterIniciais(nome) {
-    if (!nome) return "--";
-    const partes = nome.trim().split(/\s+/);
-    if (partes.length === 1) return partes[0].substring(0, 2).toUpperCase();
-    return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-  }
-%>
 
 <div class="cabecalho-pagina">
   <div>
@@ -49,9 +41,9 @@
       <div class="filtros-admin-direita">
         <select id="filtro-perfil-admin">
           <option value="">Todos os perfis</option>
-          <option value="Administrador">Administrador</option>
-          <option value="Técnico">Técnico</option>
-          <option value="Solicitante">Solicitante</option>
+          <% perfis.forEach(function(perfil) { const rotulo = infoPerfil(perfil.nome).texto; %>
+          <option value="<%= rotulo %>"><%= rotulo %></option>
+          <% }); %>
         </select>
         <button
           type="button"
@@ -77,18 +69,11 @@
         </thead>
         <tbody>
           <% if (usuarios && usuarios.length > 0) { %>
-          <% usuarios.forEach(function(u) { 
+          <% usuarios.forEach(function(u) {
                  const perfilNome = u.perfil ? u.perfil.nome : 'SOLICITANTE';
-                 let classeBadge = 'perfil-solicitante';
-                 let textoPerfil = 'Solicitante';
-
-                 if (perfilNome === 'ADMIN') {
-                   classeBadge = 'perfil-admin';
-                   textoPerfil = 'Administrador';
-                 } else if (perfilNome === 'TECNICO') {
-                   classeBadge = 'perfil-analista';
-                   textoPerfil = 'Técnico';
-                 }
+                 const perfil = infoPerfil(perfilNome);
+                 const classeBadge = perfil.classe;
+                 const textoPerfil = perfil.texto;
             %>
           <tr>
             <td>
@@ -182,7 +167,7 @@
         <tbody>
           <% if (filas && filas.length > 0) { %>
           <% filas.forEach(function(f) { 
-                 const qtdTecnicos = f.usuarios ? f.usuarios.length : 0;
+                 const qtdTecnicos = f._count ? f._count.usuarios : 0;
                  const qtdChamados = f._count ? f._count.chamados : 0;
             %>
           <tr>
@@ -255,7 +240,7 @@
             </td>
             <td>
               <%= cat.slaHoras %>
-              horas úteis
+              horas (corridas)
             </td>
             <td>
               <%= qtdChamados %>
@@ -330,9 +315,11 @@
             >Perfil <span class="obrigatorio">*</span></label
           >
           <select id="perfil-usuario-select" name="perfilNome" required>
-            <option value="SOLICITANTE">Solicitante</option>
-            <option value="TECNICO">Técnico</option>
-            <option value="ADMIN">Administrador</option>
+            <% perfis.forEach(function(perfil) { %>
+            <option value="<%= perfil.nome %>" <%= perfil.nome === 'SOLICITANTE' ? 'selected' : '' %>>
+              <%= infoPerfil(perfil.nome).texto %>
+            </option>
+            <% }); %>
           </select>
         </div>
         <div class="campo-grupo">

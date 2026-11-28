@@ -5,6 +5,7 @@ const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const path = require("path");
 const prisma = require("./lib/prisma");
+const formatadores = require("./lib/formatadores");
 const bcrypt = require("bcryptjs");
 const session = require("express-session");
 
@@ -99,6 +100,9 @@ app.set("views", path.join(__dirname, "views"));
 app.use(expressLayouts);
 app.set("layout", "layout"); //Usa views/layout.ejs por padrão
 
+// Funções de formatação (datas, iniciais, rótulos de status...) disponíveis em todas as views
+Object.assign(app.locals, formatadores);
+
 // Disponibiliza arquivos estáticos (CSS, JS, Imagens da pasta public)
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -152,26 +156,26 @@ app.get("/", (req, res) => {
 // ==========================================
 app.post("/login", async (req, res) => {
   try {
-    const { usuario, senha } = req.body;
+    const { email, senha } = req.body;
 
-    if (!usuario || !senha) {
+    if (!email || !senha) {
       return res.redirect("/?erro=Preencha todos os campos.");
     }
 
-    const emailFormatado = usuario.trim().toLowerCase();
+    const emailFormatado = email.trim().toLowerCase();
 
     // 1. Busca o usuário no banco pelo e-mail
-    const user = await prisma.usuario.findUnique({
+    const usuarioEncontrado = await prisma.usuario.findUnique({
       where: { email: emailFormatado },
       include: { perfil: true },
     });
 
-    if (!user || !user.ativo) {
+    if (!usuarioEncontrado || !usuarioEncontrado.ativo) {
       return res.redirect("/?erro=Usuário ou senha inválidos.");
     }
 
     // 2. Compara a senha digitada com o hash criptografado no banco
-    const senhaValida = await bcrypt.compare(senha, user.senha);
+    const senhaValida = await bcrypt.compare(senha, usuarioEncontrado.senha);
 
     if (!senhaValida) {
       return res.redirect("/?erro=Usuário ou senha inválidos.");
@@ -185,14 +189,14 @@ app.post("/login", async (req, res) => {
       }
 
       req.session.usuario = {
-        id: user.id,
-        nome: user.nome,
-        email: user.email,
-        cargo: user.cargo,
-        perfil: user.perfil.nome, // 'ADMIN', 'TECNICO' ou 'SOLICITANTE'
+        id: usuarioEncontrado.id,
+        nome: usuarioEncontrado.nome,
+        email: usuarioEncontrado.email,
+        cargo: usuarioEncontrado.cargo,
+        perfil: usuarioEncontrado.perfil.nome, // 'ADMIN', 'TECNICO' ou 'SOLICITANTE'
       };
 
-      console.log(`🔑 Login bem-sucedido: ${user.nome} (${user.email})`);
+      console.log(`🔑 Login bem-sucedido: ${usuarioEncontrado.nome} (${usuarioEncontrado.email})`);
       req.session.save(() => res.redirect("/dashboard"));
     });
   } catch (error) {
@@ -225,7 +229,7 @@ app.use((req, res, next) => {
 // -------------------------------------------------
 // Middleware de controle de papéis (RBAC)
 // -------------------------------------------------
-function requireRole(...roles) {
+function exigirPerfil(...roles) {
   return (req, res, next) => {
     const usuario = req.session.usuario;
     if (!usuario) {
@@ -450,7 +454,7 @@ app.post("/novo-chamado", async (req, res) => {
     const proximoNumero = `INC-${1001 + totalChamados}`;
 
     // 5. O solicitante é o usuário logado
-    const solicitanteID = req.session.usuario.id;
+    const solicitanteId = req.session.usuario.id;
 
     // 6. Grava o chamado e o primeiro registro de histórico
     const novoChamado = await prisma.chamado.create({
@@ -462,14 +466,14 @@ app.post("/novo-chamado", async (req, res) => {
         status: "ABERTO",
         categoriaId: idCategoria,
         filaId: idFila,
-        solicitanteId: solicitanteID,
+        solicitanteId: solicitanteId,
         slaVencimento,
         historicos: {
           create: {
             acao: "Chamado criado com status Aberto",
             campo: "status",
             valorNovo: "Aberto",
-            usuarioId: solicitanteID,
+            usuarioId: solicitanteId,
           },
         },
       },
@@ -615,7 +619,7 @@ app.post("/chamado/:id/comentario", async (req, res) => {
 // =======================================================
 app.post(
   "/chamado/:id/atribuir",
-  requireRole(...PERFIS_EQUIPE),
+  exigirPerfil(...PERFIS_EQUIPE),
   async (req, res) => {
     try {
       const chamadoId = paraIdValido(req.params.id);
@@ -693,7 +697,7 @@ app.post(
 // =======================================================
 app.post(
   "/chamado/:id/status",
-  requireRole(...PERFIS_EQUIPE),
+  exigirPerfil(...PERFIS_EQUIPE),
   async (req, res) => {
     try {
       const chamadoId = paraIdValido(req.params.id);
@@ -790,7 +794,7 @@ app.get("/base-conhecimento", async (req, res) => {
 // ==========================================
 // RELATÓRIOS E INDICADORES DE DESEMPENHO (GET)
 // ==========================================
-app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
+app.get("/relatorios", exigirPerfil(...PERFIS_EQUIPE), async (req, res) => {
   try {
     const periodo = req.query.periodo || "semana";
     const dataInicioQuery = req.query.inicio;
@@ -835,9 +839,9 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
         999,
       );
     } else {
-      // Padrão: "semana" (últimos 7 dias)
+      // Padrão: "semana" = últimos 7 dias, contando hoje (hoje e os 6 dias anteriores)
       dataFiltroInicio = new Date(agora);
-      dataFiltroInicio.setDate(dataFiltroInicio.getDate() - 7);
+      dataFiltroInicio.setDate(dataFiltroInicio.getDate() - 6);
       dataFiltroInicio.setHours(0, 0, 0, 0);
       dataFiltroFim = new Date(agora);
       dataFiltroFim.setHours(23, 59, 59, 999);
@@ -867,7 +871,7 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
     );
     const totalResolvidos = resolvidos.length;
 
-    // Tempo Médio de Resolução (TMA)
+    // Tempo Médio de Resolução (TMR)
     let somaMinutosResolucao = 0;
     resolvidos.forEach((c) => {
       const fim = c.resolvidoEm
@@ -877,12 +881,12 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
       somaMinutosResolucao += Math.max(0, Math.floor(diffMs / (1000 * 60)));
     });
 
-    let tmaFormatado = "—";
+    let tmrFormatado = "—";
     if (totalResolvidos > 0) {
       const mediaMinutos = Math.round(somaMinutosResolucao / totalResolvidos);
       const horas = Math.floor(mediaMinutos / 60);
       const minutos = mediaMinutos % 60;
-      tmaFormatado = horas > 0 ? `${horas}h ${minutos}m` : `${minutos}m`;
+      tmrFormatado = horas > 0 ? `${horas}h ${minutos}m` : `${minutos}m`;
     }
 
     // SLA Cumprido vs Violado (chamados ainda dentro do prazo não entram na conta)
@@ -899,7 +903,7 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
     const slaPercentual =
       totalComAnaliseSla > 0
         ? Math.round((slaCumpridoQtd / totalComAnaliseSla) * 100)
-        : 100;
+        : null; // Sem chamados para medir: mostra "—" em vez de 100%
 
     // 3. Distribuição por Status (para o gráfico Rosca). FECHADO é contado junto com RESOLVIDO.
     const contagemStatus = {
@@ -963,30 +967,30 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
 
     const desempenhoTecnicos = tecnicos.map((tec) => {
       const atribuidos = chamados.filter((c) => c.tecnicoId === tec.id);
-      const resTec = atribuidos.filter(
+      const resolvidosTecnico = atribuidos.filter(
         (c) => c.status === "RESOLVIDO" || c.status === "FECHADO",
       );
       const emAberto = atribuidos.filter(
         (c) => c.status !== "RESOLVIDO" && c.status !== "FECHADO",
       );
 
-      let somaMinTec = 0;
-      resTec.forEach((c) => {
+      let somaMinutosTecnico = 0;
+      resolvidosTecnico.forEach((c) => {
         const fim = c.resolvidoEm
           ? new Date(c.resolvidoEm)
           : new Date(c.atualizadoEm);
-        somaMinTec += Math.max(
+        somaMinutosTecnico += Math.max(
           0,
           Math.floor((fim - new Date(c.criadoEm)) / (1000 * 60)),
         );
       });
 
-      let tmaTec = "—";
-      if (resTec.length > 0) {
-        const med = Math.round(somaMinTec / resTec.length);
-        const h = Math.floor(med / 60);
-        const m = med % 60;
-        tmaTec = h > 0 ? `${h}h ${m}m` : `${m}m`;
+      let tmrTecnico = "—";
+      if (resolvidosTecnico.length > 0) {
+        const mediaMinutos = Math.round(somaMinutosTecnico / resolvidosTecnico.length);
+        const horas = Math.floor(mediaMinutos / 60);
+        const minutos = mediaMinutos % 60;
+        tmrTecnico = horas > 0 ? `${horas}h ${minutos}m` : `${minutos}m`;
       }
 
       // Mesma regra do SLA geral: só conta chamados cumpridos ou violados
@@ -1001,22 +1005,16 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
       const slaPercentualTec =
         totalSlaTec > 0
           ? Math.round((slaCumpridoTec / totalSlaTec) * 100)
-          : 100;
-
-      const partes = tec.nome.trim().split(/\s+/);
-      const iniciais =
-        partes.length === 1
-          ? partes[0].substring(0, 2).toUpperCase()
-          : (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+          : null;
 
       return {
         id: tec.id,
         nome: tec.nome,
-        iniciais,
+        iniciais: formatadores.obterIniciais(tec.nome),
         totalAtribuidos: atribuidos.length,
-        totalResolvidos: resTec.length,
+        totalResolvidos: resolvidosTecnico.length,
         totalAberto: emAberto.length,
-        tma: tmaTec,
+        tmr: tmrTecnico,
         sla: slaPercentualTec,
       };
     });
@@ -1031,8 +1029,8 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
       kpis: {
         total: totalChamados,
         resolvidos: totalResolvidos,
-        tma: tmaFormatado,
-        sla: `${slaPercentual}%`,
+        tmr: tmrFormatado,
+        sla: slaPercentual === null ? "—" : `${slaPercentual}%`,
         violado: slaViolado,
       },
       gradienteRosca,
@@ -1049,19 +1047,16 @@ app.get("/relatorios", requireRole(...PERFIS_EQUIPE), async (req, res) => {
 // ==========================================
 // PAINEL DE ADMINISTRAÇÃO (GET - CARREGA A TELA)
 // ==========================================
-app.get("/administracao", requireRole("ADMIN"), async (req, res) => {
+app.get("/administracao", exigirPerfil("ADMIN"), async (req, res) => {
   try {
     const usuarios = await prisma.usuario.findMany({
-      include: {
-        perfil: true,
-        filas: { include: { fila: true } },
-      },
+      include: { perfil: true },
       orderBy: { nome: "asc" },
     });
 
+    // A tela só mostra quantos técnicos e chamados cada fila tem
     const filas = await prisma.fila.findMany({
       include: {
-        usuarios: { include: { usuario: true } },
         _count: { select: { chamados: true, usuarios: true } },
       },
       orderBy: { nome: "asc" },
@@ -1098,7 +1093,7 @@ app.get("/administracao", requireRole("ADMIN"), async (req, res) => {
 // =======================================================
 // Só ADMIN: a mesma regra da tela de Administração. Sem isso, um técnico
 // conseguiria criar um usuário ADMIN mandando o formulário direto para esta rota.
-app.post("/administracao/usuarios", requireRole("ADMIN"), async (req, res) => {
+app.post("/administracao/usuarios", exigirPerfil("ADMIN"), async (req, res) => {
   try {
     const { nome, email, perfilNome, cargo } = req.body;
 
