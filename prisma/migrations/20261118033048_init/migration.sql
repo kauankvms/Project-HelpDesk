@@ -2,10 +2,10 @@
 CREATE TYPE "TipoPerfil" AS ENUM ('ADMIN', 'TECNICO', 'SOLICITANTE');
 
 -- CreateEnum
-CREATE TYPE "Prioridade" AS ENUM ('BAIXA', 'MEDIA', 'ALTA', 'URGENTE');
+CREATE TYPE "Prioridade" AS ENUM ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA');
 
 -- CreateEnum
-CREATE TYPE "StatusChamado" AS ENUM ('NOVO', 'EM_ATENDIMENTO', 'PENDENTE', 'RESOLVIDO', 'CANCELADO');
+CREATE TYPE "StatusChamado" AS ENUM ('ABERTO', 'EM_ANDAMENTO', 'AGUARDANDO', 'RESOLVIDO', 'FECHADO');
 
 -- CreateTable
 CREATE TABLE "perfis" (
@@ -72,7 +72,7 @@ CREATE TABLE "chamados" (
     "titulo" TEXT NOT NULL,
     "descricao" TEXT NOT NULL,
     "prioridade" "Prioridade" NOT NULL DEFAULT 'MEDIA',
-    "status" "StatusChamado" NOT NULL DEFAULT 'NOVO',
+    "status" "StatusChamado" NOT NULL DEFAULT 'ABERTO',
     "solicitante_id" INTEGER NOT NULL,
     "tecnico_id" INTEGER,
     "fila_id" INTEGER,
@@ -179,3 +179,4 @@ ALTER TABLE "artigos" ADD CONSTRAINT "artigos_categoria_id_fkey" FOREIGN KEY ("c
 
 -- AddForeignKey
 ALTER TABLE "artigos" ADD CONSTRAINT "artigos_autor_id_fkey" FOREIGN KEY ("autor_id") REFERENCES "usuarios"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
