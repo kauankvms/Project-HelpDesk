@@ -286,3 +286,41 @@
 .btn-salvar-modal:hover {
   background-color: var(--cor-azul-hover);
 }
+
+/* Aba Configurações */
+.chave-config {
+  font-size: 0.75rem;
+  color: var(--cor-texto-mutado);
+}
+
+.form-config {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.form-config input[type="number"] {
+  width: 6rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--cor-cinza-borda);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.btn-salvar-config {
+  padding: 0.35rem 0.85rem;
+  background-color: var(--cor-branco);
+  color: var(--cor-azul-principal);
+  border: 1px solid var(--cor-azul-principal);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-salvar-config:hover {
+  background-color: var(--cor-azul-principal);
+  color: var(--cor-branco);
+}
+ 

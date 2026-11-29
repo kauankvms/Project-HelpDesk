@@ -23,44 +23,47 @@ model Perfil {
   descricao String?
   usuarios  Usuario[]
 
-  criadoEm  DateTime   @default(now()) @map("criado_em")
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("perfis")
 }
 
 model Usuario {
-  id            Int          @id @default(autoincrement())
-  nome          String
-  email         String       @unique
-  senha         String       // Hash bcrypt
-  avatar        String?
-  cargo         String?
-  ativo         Boolean      @default(true)
-  
-  perfilId      Int          @map("perfil_id")
-  perfil        Perfil       @relation(fields: [perfilId], references: [id])
+  id     Int     @id @default(autoincrement())
+  nome   String
+  email  String  @unique
+  senha  String // Hash bcrypt
+  avatar String?
+  cargo  String?
+  ativo  Boolean @default(true)
+
+  perfilId Int    @map("perfil_id")
+  perfil   Perfil @relation(fields: [perfilId], references: [id])
 
   // Chamados abertos pelo usuário (como solicitante)
-  chamadosAbertos Chamado[]  @relation("SolicitanteChamados")
-  
+  chamadosAbertos Chamado[] @relation("SolicitanteChamados")
+
   // Chamados atribuídos ao usuário (como técnico responsável)
   chamadosAtribuidos Chamado[] @relation("TecnicoChamados")
 
   // Comentários e histórico
-  comentarios   Comentario[]
-  historicos    Historico[]
+  comentarios Comentario[]
+  historicos  Historico[]
 
   // Filas às quais o técnico pertence
-  filas         FilaUsuario[]
+  filas FilaUsuario[]
 
   // Artigos criados na Base de Conhecimento
-  artigos       Artigo[]
+  artigos Artigo[]
 
   // Ações administrativas e de segurança feitas pelo usuário
-  auditorias    Auditoria[]  
+  auditorias Auditoria[]
 
-  criadoEm      DateTime     @default(now()) @map("criado_em")
-  atualizadoEm  DateTime     @updatedAt @map("atualizado_em")
+  // Configurações do sistema que o usuário alterou por último
+  configuracoesAlteradas Configuracao[]
+
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
 
   @@map("usuarios")
 }
@@ -70,25 +73,25 @@ model Usuario {
 // ----------------------------------------------------
 
 model Fila {
-  id          Int           @id @default(autoincrement())
-  nome        String        @unique // Ex: "Suporte N1", "Infraestrutura", "Sistemas"
-  descricao   String?
-  ativo       Boolean       @default(true)
-  
-  usuarios    FilaUsuario[]
-  chamados    Chamado[]
+  id        Int     @id @default(autoincrement())
+  nome      String  @unique // Ex: "Suporte N1", "Infraestrutura", "Sistemas"
+  descricao String?
+  ativo     Boolean @default(true)
 
-  criadoEm    DateTime      @default(now()) @map("criado_em")
+  usuarios FilaUsuario[]
+  chamados Chamado[]
+
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("filas")
 }
 
 model FilaUsuario {
-  usuarioId   Int      @map("usuario_id")
-  filaId      Int      @map("fila_id")
+  usuarioId Int @map("usuario_id")
+  filaId    Int @map("fila_id")
 
-  usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  fila        Fila     @relation(fields: [filaId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  fila    Fila    @relation(fields: [filaId], references: [id], onDelete: Cascade)
 
   adicionadoEm DateTime @default(now()) @map("adicionado_em")
 
@@ -97,16 +100,16 @@ model FilaUsuario {
 }
 
 model Categoria {
-  id          Int        @id @default(autoincrement())
-  nome        String     @unique // Ex: "Hardware", "Software", "Redes", "Acessos"
-  descricao   String?
-  slaHoras    Int        @default(24) @map("sla_horas") // Prazo padrão em horas
-  ativo       Boolean    @default(true)
+  id        Int     @id @default(autoincrement())
+  nome      String  @unique // Ex: "Hardware", "Software", "Redes", "Acessos"
+  descricao String?
+  slaHoras  Int     @default(24) @map("sla_horas") // Prazo padrão em horas
+  ativo     Boolean @default(true)
 
-  chamados    Chamado[]
-  artigos     Artigo[]
+  chamados Chamado[]
+  artigos  Artigo[]
 
-  criadoEm    DateTime   @default(now()) @map("criado_em")
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("categorias")
 }
@@ -132,74 +135,74 @@ enum StatusChamado {
 }
 
 model Chamado {
-  id              Int            @id @default(autoincrement())
-  numero          String         @unique // Ex: "INC-1001"
-  titulo          String
-  descricao       String
-  prioridade      Prioridade     @default(MEDIA)
-  status          StatusChamado  @default(ABERTO)
+  id         Int           @id @default(autoincrement())
+  numero     String        @unique // Ex: "INC-1001"
+  titulo     String
+  descricao  String
+  prioridade Prioridade    @default(MEDIA)
+  status     StatusChamado @default(ABERTO)
 
-  solicitanteId   Int            @map("solicitante_id")
-  solicitante     Usuario        @relation("SolicitanteChamados", fields: [solicitanteId], references: [id])
+  solicitanteId Int     @map("solicitante_id")
+  solicitante   Usuario @relation("SolicitanteChamados", fields: [solicitanteId], references: [id])
 
-  tecnicoId       Int?           @map("tecnico_id")
-  tecnico         Usuario?       @relation("TecnicoChamados", fields: [tecnicoId], references: [id])
+  tecnicoId Int?     @map("tecnico_id")
+  tecnico   Usuario? @relation("TecnicoChamados", fields: [tecnicoId], references: [id])
 
   // Todo chamado tem fila e categoria (ver "Chamado" no vault)
-  filaId          Int            @map("fila_id")
-  fila            Fila           @relation(fields: [filaId], references: [id])
+  filaId Int  @map("fila_id")
+  fila   Fila @relation(fields: [filaId], references: [id])
 
-  categoriaId     Int            @map("categoria_id")
-  categoria       Categoria      @relation(fields: [categoriaId], references: [id])
+  categoriaId Int       @map("categoria_id")
+  categoria   Categoria @relation(fields: [categoriaId], references: [id])
 
-  slaVencimento   DateTime?      @map("sla_vencimento")
+  slaVencimento         DateTime? @map("sla_vencimento")
   primeiroAtendimentoEm DateTime? @map("primeiro_atendimento_em") // 1ª vez que foi para Em andamento
-  resolvidoEm     DateTime?      @map("resolvido_em")
-  fechadoEm       DateTime?      @map("fechado_em")
-  canceladoEm     DateTime?      @map("cancelado_em")
-  qtdReaberturas  Int            @default(0) @map("qtd_reaberturas") // Vezes que o solicitante recusou a solução
+  resolvidoEm           DateTime? @map("resolvido_em")
+  fechadoEm             DateTime? @map("fechado_em")
+  canceladoEm           DateTime? @map("cancelado_em")
+  qtdReaberturas        Int       @default(0) @map("qtd_reaberturas") // Vezes que o solicitante recusou a solução
 
-  comentarios     Comentario[]
-  historicos      Historico[]
+  comentarios Comentario[]
+  historicos  Historico[]
 
-  criadoEm        DateTime       @default(now()) @map("criado_em")
-  atualizadoEm    DateTime       @updatedAt @map("atualizado_em")
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
 
   @@map("chamados")
 }
 
 model Comentario {
-  id          Int      @id @default(autoincrement())
-  conteudo    String
-  ehInterno   Boolean  @default(false) @map("eh_interno") // Nota interna para técnicos
+  id        Int     @id @default(autoincrement())
+  conteudo  String
+  ehInterno Boolean @default(false) @map("eh_interno") // Nota interna para técnicos
 
   // Restrict: o banco recusa apagar um chamado que tem comentários (decisão D09: chamados não são apagados)
-  chamadoId   Int      @map("chamado_id")
-  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
+  chamadoId Int     @map("chamado_id")
+  chamado   Chamado @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
 
-  autorId     Int      @map("autor_id")
-  autor       Usuario  @relation(fields: [autorId], references: [id])
+  autorId Int     @map("autor_id")
+  autor   Usuario @relation(fields: [autorId], references: [id])
 
-  criadoEm    DateTime @default(now()) @map("criado_em")
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("comentarios")
 }
 
 model Historico {
-  id          Int      @id @default(autoincrement())
-  acao        String   // Ex: "Status alterado de Aberto para Em andamento"
-  campo       String?  // Ex: "status", "tecnico_id"
-  valorAntigo String?  @map("valor_antigo")
-  valorNovo   String?  @map("valor_novo")
+  id          Int     @id @default(autoincrement())
+  acao        String // Ex: "Status alterado de Aberto para Em andamento"
+  campo       String? // Ex: "status", "tecnico_id"
+  valorAntigo String? @map("valor_antigo")
+  valorNovo   String? @map("valor_novo")
 
   // Restrict: o histórico é a trilha de auditoria e nunca some junto com o chamado (decisão D09)
-  chamadoId   Int      @map("chamado_id")
-  chamado     Chamado  @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
+  chamadoId Int     @map("chamado_id")
+  chamado   Chamado @relation(fields: [chamadoId], references: [id], onDelete: Restrict)
 
-  usuarioId   Int?     @map("usuario_id")
-  usuario     Usuario? @relation(fields: [usuarioId], references: [id])
+  usuarioId Int?     @map("usuario_id")
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
 
-  criadoEm    DateTime @default(now()) @map("criado_em")
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("historicos")
 }
@@ -209,20 +212,20 @@ model Historico {
 // ----------------------------------------------------
 
 model Artigo {
-  id          Int        @id @default(autoincrement())
-  titulo      String
-  conteudo    String
-  publicado   Boolean    @default(true)
-  visualizacoes Int      @default(0)
+  id            Int     @id @default(autoincrement())
+  titulo        String
+  conteudo      String
+  publicado     Boolean @default(true)
+  visualizacoes Int     @default(0)
 
   categoriaId Int?       @map("categoria_id")
   categoria   Categoria? @relation(fields: [categoriaId], references: [id])
 
-  autorId     Int        @map("autor_id")
-  autor       Usuario    @relation(fields: [autorId], references: [id])
+  autorId Int     @map("autor_id")
+  autor   Usuario @relation(fields: [autorId], references: [id])
 
-  criadoEm    DateTime   @default(now()) @map("criado_em")
-  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
 
   @@map("artigos")
 }
@@ -253,24 +256,50 @@ model Sessao {
 // Somente inserção: o código nunca atualiza nem apaga uma linha aqui.
 
 model Auditoria {
-  id          BigInt    @id @default(autoincrement())
+  id BigInt @id @default(autoincrement())
 
   // Vazio quando ninguém está identificado (login falho com e-mail inexistente).
   // Restrict: um usuário com registros de auditoria não pode ser apagado (decisão D09)
-  usuarioId   Int?     @map("usuario_id")
-  usuario     Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  usuarioId Int?     @map("usuario_id")
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
-  acao        String   // Ex: "auth.login", "auth.login_falhou", "usuario.criado"
-  entidade    String?  // Ex: "usuario", "perfil", "fila"
-  entidadeId  Int?     @map("entidade_id")
-  dadosAntes  Json?    @map("dados_antes")  // Nunca com senha, hash ou token
-  dadosDepois Json?    @map("dados_depois")
+  acao        String // Ex: "auth.login", "auth.login_falhou", "usuario.criado"
+  entidade    String? // Ex: "usuario", "perfil", "fila"
+  entidadeId  Int?    @map("entidade_id")
+  dadosAntes  Json?   @map("dados_antes") // Nunca com senha, hash ou token
+  dadosDepois Json?   @map("dados_depois")
   ip          String?
-  userAgent   String?  @map("user_agent")
+  userAgent   String? @map("user_agent")
 
-  criadoEm    DateTime @default(now()) @map("criado_em")
+  criadoEm DateTime @default(now()) @map("criado_em")
 
   @@index([criadoEm])
   @@index([entidade, entidadeId])
   @@map("auditoria")
+}
+
+// Valores que o admin ajusta sem mudar o código: prazos, janelas e limites.
+// O código lê com cache de 1 minuto (lib/configuracoes.js), então a mudança
+// vale sem reiniciar o servidor. Toda alteração vai para auditoria
+
+enum TipoConfiguracao {
+  INTEIRO
+  BOOLEANO
+  TEXTO
+}
+
+model Configuracao {
+  chave     String           @id // Ex: "reabertura.janela_dias"
+  valor     String // Sempre texto; o "tipo" diz como converter
+  tipo      TipoConfiguracao @default(INTEIRO)
+  descricao String
+
+  // Vazio enquanto ninguém alterou (valor que veio do seed).
+  // Restrict: quem alterou uma configuração não pode ser apagado (decisão D09)
+  atualizadoPorId Int?     @map("atualizado_por_id")
+  atualizadoPor   Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: Restrict)
+
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  @@map("configuracoes")
 }

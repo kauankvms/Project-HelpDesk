@@ -295,6 +295,90 @@ async function main() {
   }
 
   console.log("✅ Artigos da Base de Conhecimento criados com sucesso.");
+
+  // ----------------------------------------------------
+  // CONFIGURAÇÕES DO SISTEMA (valores padrão)
+  // ----------------------------------------------------
+  const configuracoesPadrao = [
+    [
+      "aceite.janela_horas_uteis",
+      "72",
+      "Horas úteis para o solicitante aceitar ou recusar a solução",
+    ],
+    [
+      "aceite.lembrete_horas_uteis",
+      "48",
+      "Horas úteis até lembrar o solicitante de avaliar a solução",
+    ],
+    [
+      "reabertura.janela_dias",
+      "7",
+      "Dias após o fechamento em que o chamado ainda pode ser corrigido ou reaberto",
+    ],
+    [
+      "pendencia.lembrete_horas",
+      "72",
+      "Horas em 'Aguardando solicitante' até enviar um lembrete",
+    ],
+    [
+      "pendencia.resolver_horas",
+      "120",
+      "Horas em 'Aguardando solicitante' até resolver por falta de retorno",
+    ],
+    [
+      "aprovacao.lembrete_horas_uteis",
+      "48",
+      "Horas úteis até lembrar o aprovador",
+    ],
+    [
+      "aprovacao.escalar_horas_uteis",
+      "96",
+      "Horas úteis até avisar o supervisor da fila",
+    ],
+    [
+      "comentario.edicao_minutos",
+      "15",
+      "Minutos em que o autor ainda pode editar o comentário",
+    ],
+    [
+      "sla.alerta_percentual_padrao",
+      "80",
+      "Percentual do prazo de SLA em que o alerta dispara",
+    ],
+    [
+      "login.max_tentativas",
+      "5",
+      "Tentativas de login erradas antes de bloquear",
+    ],
+    [
+      "login.bloqueio_minutos",
+      "15",
+      "Minutos de bloqueio após exceder as tentativas",
+    ],
+    ["sessao.inatividade_horas", "8", "Horas sem uso até a sessão expirar"],
+    ["anexo.tamanho_max_mb", "10", "Tamanho máximo de cada anexo, em MB"],
+    [
+      "pesquisa.validade_dias",
+      "7",
+      "Dias em que a pesquisa de satisfação pode ser respondida",
+    ],
+    [
+      "ad.sincronizacao_horas",
+      "6",
+      "Intervalo, em horas, da sincronização com o Active Directory",
+    ],
+  ];
+
+  for (const [chave, valor, descricao] of configuracoesPadrao) {
+    await prisma.configuracao.upsert({
+      where: { chave },
+      update: {}, //Já existe: não mexe, para não desfazer o que o admin mudou
+      create: { chave, valor, tipo: "INTEIRO", descricao },
+    });
+  }
+
+  console.log("✅ Configurações do sistema criadas com sucesso.");
+
   console.log("🚀 Seed concluído com sucesso!");
 }
 

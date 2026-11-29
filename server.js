@@ -20,6 +20,7 @@ const {
   registrarAuditoria,
   registrarAuditoriaSemBloquear,
 } = require("./lib/auditoria");
+const { limparCacheConfiguracoes } = require("./lib/configuracoes");
 const bcrypt = require("bcryptjs");
 const session = require("express-session");
 // Store que guarda as sessões na tabela "session" do PostgreSQL (migration sessoes_no_banco)
@@ -1321,6 +1322,11 @@ app.get("/administracao", exigirPerfil("ADMIN"), async (req, res) => {
       orderBy: { nome: "asc" },
     });
 
+    const configuracoes = await prisma.configuracao.findMany({
+      include: { atualizadoPor: { select: { nome: true } } },
+      orderBy: { chave: "asc" },
+    });
+
     res.render("administracao", {
       title: "Administração",
       paginaAtiva: "administracao",
@@ -1329,6 +1335,7 @@ app.get("/administracao", exigirPerfil("ADMIN"), async (req, res) => {
       filas,
       categorias,
       perfis,
+      configuracoes,
     });
   } catch (error) {
     console.error("Erro ao carregar administração:", error);
@@ -1421,6 +1428,71 @@ app.post("/administracao/usuarios", exigirPerfil("ADMIN"), async (req, res) => {
     res.redirect("/administracao");
   }
 });
+
+// =======================================================
+// ALTERAR UMA CONFIGURAÇÃO DO SISTEMA (POST - SALVA NO BANCO)
+// =======================================================
+// Só ADMIN por enquanto. Com o RBAC (item 3), vira a permissão "admin.configuracoes".
+app.post(
+  "/administracao/configuracoes/:chave",
+  exigirPerfil("ADMIN"),
+  async (req, res) => {
+    const { chave } = req.params;
+    const valorNovo = String(req.body.valor ?? "").trim();
+
+    // Volta para a aba de configurações, com uma mensagem de erro se houver
+    const voltar = (erro) =>
+      res.redirect(
+        `/administracao${erro ? `?erro=${encodeURIComponent(erro)}` : ""}#configuracoes`,
+      );
+
+    try {
+      const atual = await prisma.configuracao.findUnique({ where: { chave } });
+      if (!atual) return voltar("Configuração não encontrada.");
+
+      // O valor tem que combinar com o tipo de configuração
+      if (atual.tipo === "INTEIRO" && !/^[1-9]\d*$/.test(valorNovo)) {
+        return voltar(
+          `"${chave}" precisa ser um número inteiro maior que zero.`,
+        );
+      }
+      if (atual.tipo === "BOOLEANO" && !["true", "false"].includes(valorNovo)) {
+        return voltar(`"${chave}" precisa ser "true" ou "false".`);
+      }
+
+      // Nada mudou: não grava nem audita
+      if (valorNovo === atual.valor) return voltar();
+
+      // A alteração e a auditoria gravam juntas: ou as duas, ou nenhuma
+      await prisma.$transaction(async (tx) => {
+        await tx.configuracao.update({
+          where: { chave },
+          data: { valor: valorNovo, atualizadoPorId: req.session.usuario.id },
+        });
+
+        await registrarAuditoria(
+          {
+            req,
+            acao: "configuracao.alterada",
+            entidade: "configuracao",
+            // A chave é texto e o entidade_id da auditoria é número: ela vai no dados
+            antes: { chave, valor: atual.valor },
+            depois: { chave, valor: valorNovo },
+          },
+          tx,
+        );
+      });
+
+      // Sem isso, este servidor usaria o valor antigo por até 1 minuto
+      limparCacheConfiguracoes();
+
+      voltar();
+    } catch (error) {
+      console.error(`Erro ao alterar a configuração ${chave}:`, error);
+      voltar("Erro ao salvar a configuração.");
+    }
+  },
+);
 
 // Inicia o servidor
 app.listen(PORT, () => {

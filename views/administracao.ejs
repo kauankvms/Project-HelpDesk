@@ -1,7 +1,6 @@
 <!-- CSS específico do Painel de Administração -->
 <link rel="stylesheet" href="/css/administracao.css" />
 
-
 <div class="cabecalho-pagina">
   <div>
     <h1>Painel de Administração</h1>
@@ -23,6 +22,9 @@
     </button>
     <button type="button" class="btn-aba" data-aba="categorias">
       Categorias (<%= categorias ? categorias.length : 0 %>)
+    </button>
+    <button type="button" class="btn-aba" data-aba="configuracoes">
+      Configurações (<%= configuracoes ? configuracoes.length : 0 %>)
     </button>
   </div>
 
@@ -274,6 +276,64 @@
       </table>
     </div>
   </div>
+  <!-- ABA 4: CONFIGURAÇÕES DO SISTEMA -->
+  <div class="conteudo-aba" id="aba-configuracoes">
+    <div class="barra-acoes-admin">
+      <p class="descricao-secao-admin">
+        Prazos, janelas e limites usados pelo sistema. Uma alteração passa a
+        valer em até 1 minuto, sem reiniciar o servidor, e fica registrada na
+        auditoria.
+      </p>
+    </div>
+    <div class="tabela-scroll">
+      <table class="tabela-admin">
+        <thead>
+          <tr>
+            <th>Configuração</th>
+            <th>Valor</th>
+            <th>Última alteração</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% configuracoes.forEach(function(cfg) { %>
+          <tr>
+            <td>
+              <strong><%= cfg.descricao %></strong><br />
+              <code class="chave-config"><%= cfg.chave %></code>
+            </td>
+            <td>
+              <form
+                class="form-config"
+                action="/administracao/configuracoes/<%= encodeURIComponent(cfg.chave) %>"
+                method="POST"
+              >
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <input
+                  type="number"
+                  name="valor"
+                  value="<%= cfg.valor %>"
+                  min="1"
+                  step="1"
+                  required
+                  aria-label="<%= cfg.descricao %>"
+                />
+                <button type="submit" class="btn-salvar-config">Salvar</button>
+              </form>
+            </td>
+            <td>
+              <% if (cfg.atualizadoPor) { %>
+              <%= cfg.atualizadoPor.nome %><br />
+              <small><%= formatarDataHora(cfg.atualizadoEm) %></small>
+              <% } else { %>
+              <small>Valor padrão</small>
+              <% } %>
+            </td>
+          </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <!-- Modal: Novo Usuário -->
@@ -318,9 +378,15 @@
           >
           <select id="perfil-usuario-select" name="perfilNome" required>
             <% perfis.forEach(function(perfil) { %>
-            <option value="<%= perfil.nome %>" <%= perfil.nome === 'SOLICITANTE' ? 'selected' : '' %>>
+            <% if (perfil.nome === 'SOLICITANTE') { %>
+            <option value="<%= perfil.nome %>" selected>
               <%= infoPerfil(perfil.nome).texto %>
             </option>
+            <% } else { %>
+            <option value="<%= perfil.nome %>">
+              <%= infoPerfil(perfil.nome).texto %>
+            </option>
+            <% } %>
             <% }); %>
           </select>
         </div>
