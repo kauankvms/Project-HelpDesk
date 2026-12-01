@@ -11,21 +11,53 @@ datasource db {
 // 1. ACESSO E PERFIS (RBAC)
 // ----------------------------------------------------
 
-enum TipoPerfil {
-  ADMIN
-  TECNICO
-  SOLICITANTE
+enum TipoInterface {
+  PADRAO // Tela completa: equipe de TI
+  SIMPLIFICADA // Portal do solicitante
 }
 
 model Perfil {
-  id        Int        @id @default(autoincrement())
-  nome      TipoPerfil @unique @default(SOLICITANTE)
+  id        Int           @id @default(autoincrement())
+  nome      String        @unique
   descricao String?
-  usuarios  Usuario[]
+  interface TipoInterface @default(SIMPLIFICADA)
+  sistema   Boolean       @default(false) // true = perfil padrão, não pode ser excluído
+  ativo     Boolean       @default(true)
+
+  usuarios   Usuario[]
+  permissoes PerfilPermissao[]
 
   criadoEm DateTime @default(now()) @map("criado_em")
 
   @@map("perfis")
+}
+
+// Uma ação que o sistema permite ou bloqueia. São fixas no código: o seed cria todas
+// (prisma/catalogoPermissoes.js) e a tela só liga ou desliga cada uma por perfil.
+model Permissao {
+  id        Int     @id @default(autoincrement())
+  codigo    String  @unique // Formato "recurso.acao". Ex: "chamado.atender"
+  nome      String
+  modulo    String // Agrupa na tela. Ex: "Chamados"
+  descricao String?
+
+  perfis PerfilPermissao[]
+
+  @@map("permissoes")
+}
+
+// Quais permissões cada perfil tem (N:N)
+model PerfilPermissao {
+  perfilId    Int @map("perfil_id")
+  permissaoId Int @map("permissao_id")
+
+  perfil    Perfil    @relation(fields: [perfilId], references: [id], onDelete: Cascade)
+  permissao Permissao @relation(fields: [permissaoId], references: [id], onDelete: Cascade)
+
+  concedidoEm DateTime @default(now()) @map("concedido_em")
+
+  @@id([perfilId, permissaoId])
+  @@map("perfis_permissoes")
 }
 
 model Usuario {

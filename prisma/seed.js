@@ -1,5 +1,6 @@
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
+const { PERMISSOES_POR_MODULO } = require("./catalogoPermissoes");
 
 const prisma = new PrismaClient();
 
@@ -12,6 +13,8 @@ async function main() {
     update: {},
     create: {
       nome: "ADMIN",
+      interface: "PADRAO",
+      sistema: true,
       descricao:
         "Acesso total a todas as configurações e relatórios do sistema",
     },
@@ -22,6 +25,8 @@ async function main() {
     update: {},
     create: {
       nome: "TECNICO",
+      interface: "PADRAO",
+      sistema: true,
       descricao: "Atende, transfere e resolve chamados",
     },
   });
@@ -31,11 +36,49 @@ async function main() {
     update: {},
     create: {
       nome: "SOLICITANTE",
+      interface: "SIMPLIFICADA",
+      sistema: true,
       descricao: "Abre e acompanha seus próprios chamados",
     },
   });
 
   console.log("✅ Perfis criados com sucesso.");
+
+  // Permissões (catálogo fixo no código) e quem recebe cada uma
+  const idDoPerfil = {
+    ADMIN: perfilAdmin.id,
+    TECNICO: perfilTecnico.id,
+    SOLICITANTE: perfilSolicitante.id,
+  };
+
+  for (const [modulo, permissoes] of Object.entries(PERMISSOES_POR_MODULO)) {
+    for (const [codigo, nome, perfis] of permissoes) {
+      const existente = await prisma.permissao.findUnique({
+        where: { codigo },
+      });
+
+      // Já existe: atualiza só os textos. Não mexe em quem a tem,
+      // para não desfazer o que o admin mudou
+      if (existente) {
+        await prisma.permissao.update({
+          where: { codigo },
+          data: { nome, modulo },
+        });
+        continue;
+      }
+
+      // É nova: cria e já concede aos perfis padrão que existem
+      const concessoes = perfis
+        .filter((perfil) => idDoPerfil[perfil])
+        .map((perfil) => ({ perfilId: idDoPerfil[perfil] }));
+
+      await prisma.permissao.create({
+        data: { codigo, nome, modulo, perfis: { create: concessoes } },
+      });
+    }
+  }
+
+  console.log("✅ Permissões criadas com sucesso.");
 
   // 2. Criar Filas
   const filaN1 = await prisma.fila.upsert({
